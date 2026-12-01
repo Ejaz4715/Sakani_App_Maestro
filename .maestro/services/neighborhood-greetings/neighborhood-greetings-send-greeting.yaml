@@ -97,3 +97,4 @@ env:
     visible: "(?s).*You sent a greeting.*To [0-9]+.*"
     timeout: 30000
 - takeScreenshot: sakani-38946-tc-012-06-history-record
+

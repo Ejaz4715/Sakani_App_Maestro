@@ -6,6 +6,9 @@
 // Today is converted with the arithmetic (tabular) Islamic calendar; it can differ from Umm al-Qura
 // by a day or two, which only matters for a birthday within two days of the minimum-age boundary.
 // A Gregorian-looking DOB (year > 1700) is converted to Hijri the same way before comparing.
+
+
+/** Calculates the age of the user based on the hijri date of birth of user */
 function toJulianDay(y, m, d) {
   var a = Math.floor((14 - m) / 12);
   var yy = y + 4800 - a;
