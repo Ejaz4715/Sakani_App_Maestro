@@ -1,0 +1,59 @@
+# Sign in via the Nafath.
+appId: fi.iwa.sakani
+name: Login with National ID
+env:
+  ID: "1000400606"
+  OTP: "1234"
+---
+- extendedWaitUntil:
+    timeout: 200000
+    visible: "(?i)next"
+- tapOn: "(?i)next"
+- tapOn: "Next"
+- tapOn: "Done"
+- tapOn: "Nafath Login"
+- runFlow:
+    when:
+      visible: "National ID / Iqama number"
+    commands:
+      - tapOn:
+          below: "National ID / Iqama number"
+      - inputText: ${ID}
+# - tapOn:
+#     below: "National ID / Iqama number"
+# - inputText: ${ID}
+- tapOn: "Confirm"
+- waitForAnimationToEnd:
+    timeout: 1200000
+- extendedWaitUntil:
+    notVisible: "Please open the Nafath application and confirm the Request by choosing the number above"
+    timeout: 90000
+- runFlow:
+    when:
+      visible: "Update email"
+    commands:
+      - tapOn: "Update email"
+- tapOn: "-"
+- inputText: ${OTP}
+- runFlow:
+    when:
+      visible: "Do it later"
+    commands:
+      - tapOn: "Do it later"
+- runFlow:
+    when:
+      visible: "Maybe Later"
+    commands:
+      - tapOn: "Maybe Later"
+- runFlow:
+    when:
+      visible: "Start journey"
+    commands:
+      - tapOn: "Start journey"
+- action: back
+
+
+
+
+
+

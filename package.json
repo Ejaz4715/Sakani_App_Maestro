@@ -5,6 +5,8 @@
   "type": "commonjs",
   "scripts": {
     "test": "node report-dashboard/run-and-report.js --exclude-tags needs-active-financial-application",
+    "test:rebranding": "node report-dashboard/run-and-report.js --scope rebranding",
+    "test:unit-test": "node report-dashboard/run-and-report.js --scope unit-test",
     "test:services:core": "node report-dashboard/run-and-report.js --service core --exclude-tags needs-active-financial-application",
     "test:e2e": "node report-dashboard/run-and-report.js --scope e2e --include-e2e --yes-i-understand-this-changes-business-data",
     "e2e:full-journey": "node report-dashboard/run-and-report.js --include-e2e --yes-i-understand-this-changes-business-data --flows full-journey",

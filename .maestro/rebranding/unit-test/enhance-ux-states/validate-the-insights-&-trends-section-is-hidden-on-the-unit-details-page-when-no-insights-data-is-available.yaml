@@ -1,0 +1,44 @@
+# Validate the Insights & trends"section is hidden on the unit details page when no insights data is available.
+appId: fi.iwa.sakani
+name: validate-the-insights-&-trends-section-is-hidden-on-the-unit-details-page-when-no-insights-data-is-available
+tags:
+  - SAK-1390
+  - enhance-ux-states-insight-&-trends-participating-bank-sections
+  - health-check
+env:
+  ProjectName: "إسكان الرياض - رابية الشرق"
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    file: ..\..\subflows\login-rebranding.yaml
+- action: back
+- tapOn: '.*(?i)RIYADH.*'
+- action: back
+- tapOn: '.*(?i)RIYADH.*'
+# - tapOn: '.*(?i)RIYADH.*'
+- tapOn: "Enter Region, City, Neighborhood, Street, Project, Developer, Building Number, Block Number"
+- inputText: "${ProjectName}"
+- extendedWaitUntil:
+    visible: ".*${ProjectName}.*"
+    timeout: 500000
+- tapOn:
+    text: ".*${ProjectName}.*"
+    index: 1
+- tapOn: 'View units'
+- extendedWaitUntil:
+    visible: 'Starting price'
+    timeout: 500000
+- tapOn: 
+    text: 'Starting price'
+- extendedWaitUntil:
+    visible: 'SAR'
+    timeout: 500000
+- tapOn: 
+    text: 'SAR'
+    index: 2
+- repeat:
+    times: 12 
+    commands:
+      - scroll
+- assertNotVisible: "Insights & trends"
