@@ -31,12 +31,12 @@ function runTypeOf(tags) {
 // Dashboard scopes, defined purely by tag membership. Exactly two (restructured 12/10/2026):
 //   Services = the Core flows (tag "health-check") + every service-suite flow (tag "service"),
 //              including the service E2Es.
-//   E2E      = the Main E2E journeys (tags "critical" / "happy-path").
+//   E2E      = non-service end-to-end journeys (tags "e2e", "critical" / "happy-path").
 // This is the SUITE GROUPING. It is separate from the Run Type (RUN_TYPES above): a service E2E is
 // grouped under Services but its Run Type is Release Readiness; no Main E2E carries "health-check".
 const SCOPES = {
   services: ['service', 'health-check'],
-  e2e: ['critical', 'happy-path'],
+  e2e: ['e2e', 'critical', 'happy-path'],
 };
 
 // Tags that keep a flow OUT of a scope even when it carries one of the scope's tags. Service

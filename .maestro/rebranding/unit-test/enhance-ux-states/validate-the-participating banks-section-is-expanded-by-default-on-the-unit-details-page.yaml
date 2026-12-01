@@ -1,0 +1,44 @@
+# Validate participating banks section is present in unit details.
+appId: fi.iwa.sakani
+name: validate-the-participating banks-section-is-expanded-by-default-on-the-unit-details-page
+tags:
+  - SAK-1390
+  - enhance-ux-states-insight-&-trends-participating-bank-sections
+  - health-check
+env:
+  ProjectName: "Riyadh - NHC - Taraf"
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    file: ..\..\subflows\login-rebranding.yaml
+- action: back
+- tapOn: '.*(?i)RIYADH.*'
+- action: back
+- tapOn: '.*(?i)RIYADH.*'
+# - tapOn: '.*(?i)RIYADH.*'
+- tapOn: "Enter Region, City, Neighborhood, Street, Project, Developer, Building Number, Block Number"
+- inputText: "${ProjectName}"
+- extendedWaitUntil:
+    visible: ".*${ProjectName}.*"
+    timeout: 500000
+- tapOn:
+    text: ".*${ProjectName}.*"
+    index: 1
+- tapOn: 'View units'
+- extendedWaitUntil:
+    visible: 'Starting price'
+    timeout: 500000
+- tapOn: 
+    text: 'Starting price'
+- extendedWaitUntil:
+    visible: 'SAR'
+    timeout: 500000
+- tapOn: 
+    text: 'SAR'
+    index: 2
+- repeat:
+    times: 12 
+    commands:
+      - scroll
+- assertVisible: "Participating banks"

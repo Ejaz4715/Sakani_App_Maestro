@@ -80,8 +80,8 @@ Classification comes from each flow's own `tags:` header, never from its folder 
 | `health-check` | **Run Type: Health Check** - every functional / service-coverage flow: the 20 Core flows and every service-suite functional case (66 flows) |
 | `release-readiness` | **Run Type: Release Readiness** - every end-to-end journey: the 5 service E2Es (they stay in their service suite) and the 5 Main E2E journeys (10 flows). A flow carries exactly one of the two Run Type tags |
 | `service` | any service-suite flow (dashboard scope **Services**) |
-| `critical`, `happy-path` | Main E2E grouping (dashboard scope **E2E**; a flow tagged `service` is never shown under E2E). Grouping only - the Run Type is `release-readiness` |
-| `functional` / `e2e` | service functional case / service end-to-end journey |
+| `e2e`, `critical`, `happy-path` | E2E dashboard scope (flows tagged `service` are shown under Services instead). Grouping only - the Run Type is `release-readiness` |
+| `functional` | service functional case |
 | `<service-name>`, `sakani-<ticket>` | the suite and its Jira ticket |
 | `known-defect` | encodes the requirement; **expected to fail** until the product is fixed. **No flow carries it since 10/11/2026** (the last one, Sakani Offers TC-006, was removed; known defects are tracked manually / in Jira). Exception: `services/core/wallet.yaml` fails by design only at its LAST step (WAL-010, defect D-31) and is not tagged, so excluding the tag never hides its passing cases |
 | `needs-ineligible-account` | RET TC-005 - needs an account that has never run Eligibility |
@@ -199,6 +199,7 @@ Only one Maestro session can drive a device at a time.
 | Goal | Command |
 |---|---|
 | See what would run (no device needed) | `npm run list` (everything), or `node report-dashboard/run-maestro.js --list <flags>` |
+| Rebranding unit tests (run sequentially and build the dashboard report) | `npm run test:rebranding` |
 | Core (default): 17 safe flows; `edit-dashboard-remove-reset` (writes-data, reversible) only with `--yes-i-understand-this-changes-business-data` | `npm test` or `npm run test:services:core` |
 | One Core flow | `npm run test:services:core -- --flows home-voucher-details` |
 | SAKANI-51392 cancel block (dedicated data, opt-in) | `npm run test:sakani-51392` |
@@ -217,11 +218,15 @@ Only one Maestro session can drive a device at a time.
 report after a run - including a failed one - and never republishes old results when nothing ran
 (for example with `--list`).
 
-Runner flags (`node report-dashboard/run-maestro.js ...`): `--scope services|e2e|all`
+Runner flags (`node report-dashboard/run-maestro.js ...`): `--scope services|e2e|rebranding|all`
 (comma-separated), `--service <a,b>` (a folder name under `.maestro/services/`, e.g. `core` or `mortgage-calculator`), `--flows <a,b>`, `--include-tags <a,b>` (any of),
 `--exclude-tags <a,b>` (none of), `--env KEY=VALUE`, `--device <serial>`, `--list`,
 `--no-session-setup`, `--include-e2e --yes-i-understand-this-changes-business-data`.
 `test:services` / `test:service` / `test:consolidated` exclude `needs-ineligible-account`. `npm test`, `test:services:core`, `test:services`, `test:service` and `test:consolidated` also exclude `needs-active-financial-application` (run it with `npm run test:sakani-51392`). `test:services`, `test:services:functional`, `test:service` and `test:consolidated` exclude `needs-flexible-payment-booking` (run it with `npm run test:sakani-50700`).
+
+The rebranding runner selects YAML flows recursively under `.maestro/rebranding/unit-test/`. It runs
+each flow serially, then `run-and-report.js` merges the captured evidence and regenerates the dashboard.
+To run a single flow, use `npm run test:rebranding -- --flows "<flow filename without .yaml>"`.
 
 You can also run a single flow directly with Maestro, e.g.
 `maestro test .maestro/services/mortgage-calculator/mortgage-calculator-happy-path.yaml`.
@@ -250,6 +255,8 @@ readable name (for example Real Estate Tax) for a suite flow, or `E2E`. Results 
 12/10/2026 restructure are shown under their current group. Service test titles come from each flow's
 `name:` with Jira IDs removed (`lib/display-names.js`). The Jira ID stays internal only (file
 header, result JSON, logs).
+When an archived result has no raw execution log, its dashboard row still expands to show the
+configured YAML steps, marked `Not captured` so they are not confused with executed step results.
 
 Verdict rule (`lib/verdict.js`): PASS only with exit code 0 **and** no FAILED step. Environment
 deaths are BLOCKED_ENVIRONMENT, and a missing exit code is UNRESOLVED - neither is ever reported as a

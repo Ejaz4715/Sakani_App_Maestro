@@ -1,0 +1,59 @@
+# Verify the functionality of view location button and map preview is exists in project details
+appId: fi.iwa.sakani
+name: verify-the-functionality-of-view-location-button-and-map-preview-is-exists-in-project-details
+tags:
+  - SAK-2207
+  - balady+
+  - health-check
+env:
+  ProjectName: "مساكن طيبة المدائن"
+---
+- launchApp:
+    clearState: true
+- evalScript: ${output.errors = []}
+- runFlow:
+    file: ..\subflows\home.yaml
+- tapOn: "Looking for a property, service, or support?"
+- tapOn: "Looking for a property, service, or support?"
+- inputText: ".*${ProjectName}.*"
+- tapOn:
+    text: ".*${ProjectName}.*"
+    index: 1
+- runFlow:
+    when:
+      visible: "Start comparing properties"
+    commands:
+      - back
+      - waitForAnimationToEnd:
+          timeout: 7000
+- scrollUntilVisible:
+    element:
+      text: "Go To Location"
+    direction: DOWN
+    timeout: 60000
+- assertVisible: "Go To Location"
+- runFlow:
+    when:
+      notVisible: "Location"
+    commands:
+      - evalScript: ${output.errors.push("Missing map preview")}
+- assertVisible:
+       text: "Location"
+- tapOn: "Go To Location"
+
+- runFlow:
+    when:
+      visible: "Use without an account"
+    commands:
+      - tapOn: "Use without an account"
+- waitForAnimationToEnd:
+    timeout: 10000
+- runFlow:
+    when:
+      visible: "Balady+"
+    commands:
+      - assertVisible: "Balady+"
+
+- assertTrue:
+    condition: ${output.errors.length === 0}
+    label: "Soft assertion failures: ${output.errors.join(', ')}"

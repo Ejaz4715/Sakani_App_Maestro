@@ -10,7 +10,7 @@
 //
 // Assessment Scope is decided by each result's `tags` (see lib/tags.js), never by its folder:
 //   Services = service OR health-check (the 10 core service flows + every service suite),
-//   E2E = critical OR happy-path (Main E2E). Flows tagged "service" never appear under E2E.
+//   E2E = e2e OR critical OR happy-path. Flows tagged "service" never appear under E2E.
 
 const fs = require('fs');
 const path = require('path');
@@ -79,6 +79,20 @@ function parseLogSteps(log) {
     }
   }
   return steps;
+}
+
+function parseFlowDefinitionSteps(flowFile) {
+  if (!flowFile || !fs.existsSync(flowFile)) return [];
+  const lines = fs.readFileSync(flowFile, 'utf8').split(/\r?\n/);
+  const separator = lines.findIndex((line) => /^---\s*$/.test(line));
+  if (separator < 0) return [];
+
+  return lines.slice(separator + 1)
+    .filter((line) => line.trim() && !/^\s*#/.test(line))
+    .map((line) => ({
+      text: line.trim().replace(/^-\s*/, ''),
+      depth: Math.floor((line.match(/^\s*/) || [''])[0].length / 2),
+    }));
 }
 
 // Maestro's own per-command record (debug/.../commands.json) carries the real duration and the
@@ -153,6 +167,10 @@ const specs = data.results.map((r, index) => {
 
   const parsed = parseLogSteps(log);
   const matched = logFile ? attachCommandMetadata(parsed, findCommandsJson(path.dirname(logFile))) : 0;
+  const useFlowDefinition = parsed.length === 0;
+  const definitionSteps = useFlowDefinition
+    ? parseFlowDefinitionSteps(r.file ? path.join(ROOT, r.file) : null)
+    : [];
 
   // A failed step with no message from commands.json: use the first paragraph Maestro printed
   // after the last FAILED line in the console log (the error itself, not the generic tips).
@@ -174,16 +192,16 @@ const specs = data.results.map((r, index) => {
 
   const shown = displayFor(r, ROOT);
   const visible = (x) => (shown.service && x ? scrubIds(x) : x);
-  const steps = parsed.map((s) => ({
+  const steps = (useFlowDefinition ? definitionSteps : parsed).map((s) => ({
     t: visible(s.text),
-    s: s.outcome ? STEP_STATUS[s.outcome] : 'Not finished',
+    s: useFlowDefinition ? 'Not captured' : (s.outcome ? STEP_STATUS[s.outcome] : 'Not finished'),
     d: s.depth,
     ms: s.durationMs ?? null,
     e: visible(s.error) || null,
   }));
 
   if (process.env.DASHBOARD_DEBUG)
-    console.log(`${r.flow}: ${steps.length} log steps, ${matched} matched to commands.json`);
+    console.log(`${r.flow}: ${steps.length} ${useFlowDefinition ? 'definition' : 'log'} steps, ${matched} matched to commands.json`);
 
   return {
     id: `tc-${index + 1}`,
@@ -202,6 +220,7 @@ const specs = data.results.map((r, index) => {
     durationMs: r.durationMs || 0,
     durationStr: formatDuration(r.durationMs || 0),
     status,
+    stepsSource: useFlowDefinition ? 'definition' : 'execution',
     steps,
   };
 });
@@ -420,15 +439,18 @@ const htmlContent = `<!DOCTYPE html>
 
     // Assessment Scope = tag membership, nothing else:
     //   Services -> tags contain "service" OR "health-check"
-    //   E2E      -> tags contain "critical" OR "happy-path"
+    //   E2E      -> tags contain "e2e", "critical" OR "happy-path"
     // and never a tag listed for that scope in SCOPE_EXCLUDE (service flows stay out of E2E).
     const SCOPES = ${embed(SCOPES)};
     const SCOPE_EXCLUDE = ${embed(SCOPE_EXCLUDE)};
     const inScope = (tags, k) => (SCOPES[k] || []).some(t => (tags || []).includes(t)) &&
       !(SCOPE_EXCLUDE[k] || []).some(t => (tags || []).includes(t));
-    let currentMode = 'services';
-    let currentStatusFilter = 'all';
     let selectedProductKey = ${JSON.stringify(productKey).replace(/</g, '\\u003c')};
+    const initialSpecs = productData[selectedProductKey] ? productData[selectedProductKey].specs : [];
+    let currentMode = Object.keys(SCOPES).find(scope =>
+      initialSpecs.some(spec => inScope(spec.tags, scope))
+    ) || 'services';
+    let currentStatusFilter = 'all';
     let chartInstance = null;
 
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
@@ -482,6 +504,7 @@ const htmlContent = `<!DOCTYPE html>
       Failed: { icon: '\\u2717', icon_cls: 'text-rose-600', label: 'text-rose-700', row: 'bg-rose-50' },
       Skipped: { icon: '\\u2013', icon_cls: 'text-slate-400', label: 'text-slate-400', row: '' },
       'Not finished': { icon: '!', icon_cls: 'text-amber-600', label: 'text-amber-700', row: 'bg-amber-50' },
+      'Not captured': { icon: '\\u00B7', icon_cls: 'text-slate-400', label: 'text-slate-400', row: '' },
     };
 
     function stepsHtml(spec) {
@@ -491,7 +514,7 @@ const htmlContent = `<!DOCTYPE html>
           <li class="py-1.5 px-2 border-b border-slate-100 last:border-0 \${st.row}">
             <div class="flex items-start gap-2 text-xs" style="padding-left: \${step.d * 16}px">
               <span class="font-bold w-3 shrink-0 text-center \${st.icon_cls}">\${st.icon}</span>
-              <span class="flex-1 min-w-0 break-words whitespace-normal \${step.s === 'Skipped' ? 'text-slate-400' : 'text-slate-800'}">\${esc(step.t)}</span>
+              <span class="flex-1 min-w-0 break-words whitespace-normal \${['Skipped', 'Not captured'].includes(step.s) ? 'text-slate-400' : 'text-slate-800'}">\${esc(step.t)}</span>
               <span class="shrink-0 w-20 text-right font-semibold \${st.label}">\${esc(step.s)}</span>
               <span class="shrink-0 w-16 text-right font-mono text-[11px] text-slate-500">\${fmtMs(step.ms)}</span>
             </div>
@@ -515,7 +538,7 @@ const htmlContent = `<!DOCTYPE html>
       if (!spec || !row) return;
 
       const counts = spec.steps.reduce((a, s) => ((a[s.s] = (a[s.s] || 0) + 1), a), {});
-      const summary = ['Passed', 'Failed', 'Skipped', 'Not finished']
+      const summary = ['Passed', 'Failed', 'Skipped', 'Not finished', 'Not captured']
         .filter((k) => counts[k]).map((k) => counts[k] + ' ' + k.toLowerCase()).join(' \\u00B7 ');
 
       row.insertAdjacentHTML('afterend', \`
@@ -523,7 +546,7 @@ const htmlContent = `<!DOCTYPE html>
           <td colspan="4" class="py-3 px-6">
             <div class="bg-white rounded-lg border border-slate-200 p-3 shadow-inner">
               <p class="text-xs font-bold mb-2 pb-1 border-b border-slate-100 \${spec.status === 'Failed' ? 'text-rose-700' : 'text-slate-700'}">
-                Execution Steps <span class="font-medium text-slate-500">(\${spec.steps.length} \\u00B7 \${summary})</span>
+                \${spec.stepsSource === 'definition' ? 'Configured Steps (execution details not retained)' : 'Execution Steps'} <span class="font-medium text-slate-500">(\${spec.steps.length} \\u00B7 \${summary})</span>
               </p>
               <ul class="max-h-[480px] overflow-y-auto">\${stepsHtml(spec)}</ul>
             </div>
@@ -580,8 +603,8 @@ const htmlContent = `<!DOCTYPE html>
       document.getElementById("tableTagTitle").innerText = data.product;
 
       // Suites Scope = the Assessment Scope(s) of the shown test cases, from the same SCOPES tag mapping as
-      // the view filter (service/health-check -> Services, critical/happy-path -> E2E). Not the folder-based
-      // suite field, and generic tags (e2e, eligibility, appeal...) never contribute.
+      // the view filter (service/health-check -> Services, e2e/critical/happy-path -> E2E). Not the folder-based
+      // suite field; other generic tags (eligibility, appeal...) never contribute.
       const SCOPE_LABELS = { services: 'Services', e2e: 'E2E' };
       document.getElementById("suitesScopeValue").innerText = Object.keys(SCOPES)
         .filter(k => scopedSpecs.some(s => inScope(s.tags, k)))
