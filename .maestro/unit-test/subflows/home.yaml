@@ -1,0 +1,15 @@
+# Navigate to home page
+appId: fi.iwa.sakani
+name: Navigate to home page
+---
+- extendedWaitUntil:
+    timeout: 200000
+    visible: "(?i)skip"
+- tapOn: "(?i)skip"
+- runFlow:
+    when:
+      visible: "Start comparing properties"
+    commands:
+      - back
+      - waitForAnimationToEnd:
+          timeout: 7000

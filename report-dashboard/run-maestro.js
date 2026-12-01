@@ -8,7 +8,7 @@
 // TWO EXECUTABLE CATEGORIES (restructured 12/10/2026):
 //   .maestro/services/core/*.yaml         10 read-only app flows               (--service core)
 //   .maestro/services/<service>/*.yaml    Jira service suites, one flow per test case + one E2E each
-//   .maestro/e2e/*.yaml                   Main E2E journeys - change business data, double-flag guarded
+//   .maestro/e2e/**/*.yaml                Main E2E journeys - change business data, double-flag guarded
 //
 //   npm test -- --scope services                          every service flow (core + all suites)
 //   npm test -- --service mortgage-calculator             one service (or a comma-separated list)
@@ -45,6 +45,8 @@ const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(__dirname, 'maestro-output');
 const E2E_DIR = path.join(ROOT, '.maestro', 'e2e');
 const SERVICES_DIR = path.join(ROOT, '.maestro', 'services');
+const REBRANDING_DIR = path.join(ROOT, '.maestro', 'rebranding', 'unit-test');
+const UNIT_TEST_DIR = path.join(ROOT, '.maestro', 'unit-test');
 
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes(f);
@@ -64,6 +66,16 @@ const yamlsIn = (dir) =>
   fs.existsSync(dir)
     ? fs.readdirSync(dir).filter((f) => f.endsWith('.yaml')).sort().map((f) => path.join(dir, f))
     : [];
+const yamlsRecursivelyIn = (dir) => {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true })
+    .flatMap((entry) => {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) return yamlsRecursivelyIn(file);
+      return entry.isFile() && /\.ya?ml$/i.test(entry.name) ? [file] : [];
+    })
+    .sort();
+};
 
 const list = (f) => (valueOf(f) || '').split(',').map((x) => x.trim()).filter(Boolean);
 const confirmedWrites = has('--yes-i-understand-this-changes-business-data');
@@ -82,10 +94,10 @@ if (unknownServices.length) {
   process.exit(2);
 }
 
-// Scopes: services | e2e | all. With no --scope, --service or --flows the default is the 10 core
+// Scopes: services | e2e | rebranding | all. With no --scope, --service or --flows the default is the 10 core
 // service flows - the same read-only set the default run has always executed. --service and
 // --flows imply the services scope (e2e is added only with the double confirmation flag).
-const SCOPE_NAMES = ['services', 'e2e'];
+const SCOPE_NAMES = ['services', 'e2e', 'rebranding', 'unit-test'];
 let scopes = list('--scope');
 if (scopes.includes('all')) scopes = [...SCOPE_NAMES];
 const badScopes = scopes.filter((x) => !SCOPE_NAMES.includes(x));
@@ -107,7 +119,9 @@ const serviceFlows = (wantedServices.length ? wantedServices : SERVICES)
   .flatMap((x) => yamlsIn(path.join(SERVICES_DIR, x)));
 let flows = [
   ...(scopes.includes('services') ? serviceFlows : []),
-  ...(scopes.includes('e2e') ? yamlsIn(E2E_DIR) : []),
+  ...(scopes.includes('e2e') ? yamlsRecursivelyIn(E2E_DIR) : []),
+  ...(scopes.includes('rebranding') ? yamlsRecursivelyIn(REBRANDING_DIR) : []),
+  ...(scopes.includes('unit-test') ? yamlsRecursivelyIn(UNIT_TEST_DIR).filter((f) => path.basename(f) !== 'home.yaml') : []),
 ];
 
 // Each flow's evidence folder is named after its file, so two flows with one name would overwrite
@@ -215,8 +229,11 @@ console.log(`Device ${device} | ${flows.length} flow(s) | scope ${scopes.join('+
 // Folder-derived grouping for the report's Suite column only - classification stays tag-based.
 function suiteOf(flowPath) {
   const r = path.relative(path.join(ROOT, '.maestro'), flowPath).split(path.sep);
-  // .maestro/services/<service>/<flow>.yaml -> "services/<service>" (core included); .maestro/e2e -> "e2e"
+  // .maestro/services/<service>/<flow>.yaml -> "services/<service>" (core included);
+  // .maestro/rebranding/unit-test/... -> "rebranding/unit-test"; .maestro/e2e -> "e2e"
   if (r[0] === 'services') return `services/${r[1]}`;
+  if (r[0] === 'rebranding') return `rebranding/${r[1]}`;
+  if (r[0] === 'unit-test') return `unit-test/${r[1]}`;
   return 'e2e';
 }
 

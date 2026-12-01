@@ -47,7 +47,7 @@ const serviceOf = (suite) => (LEGACY_CORE.includes(String(suite)) ? CORE
   : (/^services\/(.+)$/.exec(String(suite || '')) || [])[1] || null);
 
 // Only two top-level groups exist, Services and E2E; anything not under services/ is a Main E2E result.
-const GROUP_LABELS = { e2e: 'E2E' };
+const GROUP_LABELS = { e2e: 'E2E', 'rebranding/unit-test': 'Rebranding Unit Test' };
 
 function suiteLabel(suite) {
   const s = serviceOf(suite);

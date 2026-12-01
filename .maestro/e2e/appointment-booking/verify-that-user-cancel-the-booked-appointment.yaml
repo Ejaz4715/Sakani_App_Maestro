@@ -1,0 +1,54 @@
+# Verify that user view the booked appointment in my appointments then cancel
+appId: fi.iwa.sakani
+name: verify-that-user-the-booked-appointment-in-my-appointments-then-cancel
+tags:
+  - SAK-1921
+  - appointment-booking
+  - release-readiness
+  - e2e
+env:
+  NATIONAL_ID: "1344320987"
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    file: ../../subflows/login.yaml
+
+- extendedWaitUntil:
+      visible: "Quick Access"
+      timeout: 500000
+
+- repeat:
+    while:
+      notVisible: ".*Appointments Service.*"
+    commands:
+      - swipe:
+          start: "90%,80%"
+          end: "10%,80%"
+          duration: 500
+- assertVisible: ".*Appointments Service.*"
+- tapOn:
+    text: ".*Appointments Service.*"
+
+- extendedWaitUntil:
+      visible: "My Appointments\nTab 2 of 2"
+      timeout: 500000
+- tapOn: "My Appointments\nTab 2 of 2"
+- tapOn:
+    text: ".*\nUpcoming.*"
+
+- scrollUntilVisible:
+    element:
+      text: "Cancel booking"
+    direction: DOWN
+    timeout: 60000
+- assertVisible: "Cancel booking"
+- tapOn: "Cancel booking"
+- tapOn: "Confirm"
+- extendedWaitUntil:
+      visible: "Cancelled"
+      timeout: 500000
+- assertVisible: "Cancelled"
+
+
+
