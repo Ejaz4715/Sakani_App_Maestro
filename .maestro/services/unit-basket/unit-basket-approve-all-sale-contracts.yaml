@@ -1,0 +1,126 @@
+## Preconditions
+# 1- Enable multiple bookings from the admin side
+# 2 Users with multiple bookings from partner side
+
+appId: fi.iwa.sakani
+name: Unit basket - select payment method and approve sale contract for all units
+tags:
+  - unit-basket
+  - sak-tc-1584
+  - service
+  - e2e
+  - writes-data
+  - release-readiness
+env:
+  NATIONAL_ID: '${typeof NATIONAL_ID === "undefined" ? "1300070834" : String(NATIONAL_ID)}'
+  SCHEDULE: '${typeof SCHEDULE === "undefined" ? "Unit Basket Cash" : String(SCHEDULE)}'
+  OTP: '${typeof OTP === "undefined" ? "1234" : String(OTP)}'
+  # Optional: pay Unpaid booking fees first (PAYS MONEY ON PRE). Needs BOTH -e PAY_FEES=true and
+  # -e PAYMENT_APPROVED=true, plus the card passed at run time (-e PAYMENT_CARD_NUMBER / _EXPIRY /
+  # _CVV / _HOLDER). No card data is stored in this file; never log the card number or CVV.
+  PAY_FEES: '${typeof PAY_FEES === "undefined" ? "false" : String(PAY_FEES)}'
+  PAYMENT_APPROVED: '${typeof PAYMENT_APPROVED === "undefined" ? "false" : String(PAYMENT_APPROVED)}'
+  MAX_PAYMENTS: '${typeof MAX_PAYMENTS === "undefined" ? "2" : String(MAX_PAYMENTS)}'
+  PAYMENT_CARD_SCHEME: '${typeof PAYMENT_CARD_SCHEME === "undefined" ? "mada" : String(PAYMENT_CARD_SCHEME)}'
+  PAYMENT_CARD_NUMBER: '${typeof PAYMENT_CARD_NUMBER === "undefined" ? "" : String(PAYMENT_CARD_NUMBER)}'
+  PAYMENT_CARD_EXPIRY: '${typeof PAYMENT_CARD_EXPIRY === "undefined" ? "" : String(PAYMENT_CARD_EXPIRY)}'
+  PAYMENT_CARD_CVV: '${typeof PAYMENT_CARD_CVV === "undefined" ? "" : String(PAYMENT_CARD_CVV)}'
+  PAYMENT_CARD_HOLDER: '${typeof PAYMENT_CARD_HOLDER === "undefined" ? "TEST USER" : String(PAYMENT_CARD_HOLDER)}'
+---
+# 1. Open user profile (Account)
+- runFlow:
+    file: subflows/login-account-tab.yaml
+    env:
+      NATIONAL_ID: ${NATIONAL_ID}
+# 1b. Optional precondition: pay the Unpaid booking fees first (opt-in, see env)
+- runFlow:
+    when:
+      true: ${PAY_FEES === "true"}
+    file: subflows/pay-booking-fees.yaml
+    env:
+      PAYMENT_APPROVED: ${PAYMENT_APPROVED}
+      MAX_PAYMENTS: ${MAX_PAYMENTS}
+      PAYMENT_CARD_SCHEME: ${PAYMENT_CARD_SCHEME}
+      PAYMENT_CARD_NUMBER: ${PAYMENT_CARD_NUMBER}
+      PAYMENT_CARD_EXPIRY: ${PAYMENT_CARD_EXPIRY}
+      PAYMENT_CARD_CVV: ${PAYMENT_CARD_CVV}
+      PAYMENT_CARD_HOLDER: ${PAYMENT_CARD_HOLDER}
+# 2-3. My bookings > Active bookings with Ready to sign status
+- runFlow:
+    file: subflows/open-ready-to-sign.yaml
+# 4-7. Assign payment method > Cash > select units > Save and continue > success message
+- runFlow:
+    file: subflows/assign-cash-to-all.yaml
+    env:
+      SCHEDULE: ${SCHEDULE}
+# 8. Approve sale contract > OTP popup (remember the project whose contracts are approved)
+- copyTextFrom:
+    text: '(?s).*\n[0-9]+ Unit selected\n[0-9]+ Unit Cash Payment.*'
+- evalScript: ${output.project = String(maestro.copiedText).split('\n')[0].trim()}
+- evalScript: "${console.log('UNIT BASKET - approving the sale contracts of ' + output.project)}"
+- runFlow:
+    when:
+      visible:
+        text: "Approve All"
+        enabled: true
+    commands:
+      - tapOn: "Approve All"
+- runFlow:
+    when:
+      notVisible: "Verification"
+    commands:
+      - tapOn:
+          text: "Approve"
+          below: "(?s).*${output.project}.*Unit Cash Payment.*"
+- extendedWaitUntil:
+    visible: "Verification"
+    timeout: 30000
+- assertVisible: "OTP"
+- takeScreenshot: unit-basket-approve-07-otp
+# 9. Fill OTP and verify > the approved project leaves Sales Contract / Ready to sign
+- inputText: ${OTP}
+- extendedWaitUntil:
+    notVisible: "Verification"
+    timeout: 45000
+- assertNotVisible: '(?s)(.*There.s something wrong.*|.*the service is down.*|Error!)'
+- waitForAnimationToEnd:
+    timeout: 8000
+- assertNotVisible: "(?s).*${output.project}.*Unit Cash Payment.*"
+- takeScreenshot: unit-basket-approve-08-after-otp
+# Back to My Bookings (other projects of this user may still be listed on Sales Contract)
+- repeat:
+    times: 3
+    while:
+      notVisible: "My Bookings"
+    commands:
+      - back
+      - waitForAnimationToEnd:
+          timeout: 4000
+- runFlow:
+    when:
+      visible: "Cancel"
+    commands:
+      - tapOn: "Cancel"
+- tapOn: "Ready to sign"
+- waitForAnimationToEnd:
+    timeout: 6000
+- assertNotVisible: "(?s)Active\n.*${output.project}.*"
+# Proof on one booking of the project: payment method Cash and contract signed
+- tapOn:
+    text: "All"
+    index: 1
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: "(?s)Active\n${output.project}\n.*Unit code.*"
+- runFlow:
+    file: subflows/dismiss-popups.yaml
+- extendedWaitUntil:
+    visible: "Steps to complete your booking"
+    timeout: 45000
+- assertVisible: "Sign contract"
+- assertVisible:
+    text: "Cash"
+    below: "Payment Details"
+- assertVisible: "You will pay the unit price Cash"
+- assertNotVisible: "Sign sales contract"
+- takeScreenshot: unit-basket-approve-09-contract-signed

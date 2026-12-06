@@ -1,0 +1,39 @@
+# Close first-run popups seen on PRE-4.8.1: Google Location Accuracy, compare sheet, category sheet,
+# notification permission, NPS. Declines everything; changes no device or account setting.
+appId: fi.iwa.sakani
+name: Unit basket - dismiss popups
+---
+- repeat:
+    times: 4
+    while:
+      visible: "(?s)(No thanks|Don.t allow|Start comparing properties|Select category|Skip|Maybe Later|.*(?:would you recommend benefiting from Sakani|likely are you to recommend Sakani App).*)"
+    commands:
+      - runFlow:
+          when:
+            visible: "No thanks"
+          commands:
+            - tapOn: "No thanks"
+      - runFlow:
+          when:
+            visible: "Don.t allow"
+          commands:
+            - tapOn: "Don.t allow"
+      - runFlow:
+          when:
+            visible: "(Start comparing properties|Select category)"
+          commands:
+            - back
+      - runFlow:
+          when:
+            visible: "Skip"
+          commands:
+            - tapOn: "Skip"
+      - runFlow:
+          when:
+            visible: "Maybe Later"
+          commands:
+            - tapOn: "Maybe Later"
+      - runFlow:
+          file: ../../../subflows/dismiss-nps.yaml
+      - waitForAnimationToEnd:
+          timeout: 3000
