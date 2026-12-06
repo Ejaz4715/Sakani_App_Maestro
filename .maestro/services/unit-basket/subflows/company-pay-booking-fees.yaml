@@ -1,0 +1,72 @@
+# Company booking: pay every Unpaid "Offplan Booking Fee" invoice (up to MAX_PAYMENTS) from
+# My company > Company bookings > Company Payments, with the test card. PAYS MONEY ON PRE
+# (PAYMENT_APPROVED=true only). Starts and ends on the signed-in Account screen.
+appId: fi.iwa.sakani
+name: Unit basket - company pay unpaid booking fees
+---
+- scrollUntilVisible:
+    element:
+      text: "Company bookings"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Company bookings"
+- extendedWaitUntil:
+    visible: "Company bookings"
+    timeout: 45000
+- runFlow:
+    when:
+      visible: "Company Payments"
+    commands:
+      - tapOn: "Company Payments"
+      - extendedWaitUntil:
+          visible: "Company Payments"
+          timeout: 30000
+      - evalScript: ${output.paidCount = 0}
+      - repeat:
+          times: ${Number(MAX_PAYMENTS)}
+          commands:
+            - tapOn:
+                text: "Unpaid"
+                index: 0
+            - waitForAnimationToEnd:
+                timeout: 5000
+            - runFlow:
+                when:
+                  visible: "(?s)Unpaid\n.*Offplan Booking Fee.*"
+                commands:
+                  - tapOn:
+                      text: "(?s)Unpaid\n.*Offplan Booking Fee.*"
+                      index: 0
+                  - extendedWaitUntil:
+                      visible: "Payment details"
+                      timeout: 30000
+                  - assertVisible: "Offplan Booking Fee"
+                  - takeScreenshot: company-pay-00-invoice
+                  - tapOn:
+                      text: "Pay now"
+                      retryTapIfNoChange: false
+                  - runFlow:
+                      file: pay-with-card-gateway.yaml
+                  - evalScript: ${output.paidCount = output.paidCount + 1}
+                  # Back to Company Payments (the list refreshes when reopened)
+                  - repeat:
+                      times: 3
+                      while:
+                        notVisible: "Company Payments"
+                      commands:
+                        - back
+                        - waitForAnimationToEnd:
+                            timeout: 4000
+      - evalScript: "${console.log('COMPANY FEES - paid ' + output.paidCount + ' booking fee invoice(s)')}"
+# Back to the Account screen
+- repeat:
+    times: 4
+    while:
+      notVisible: "Welcome"
+    commands:
+      - back
+      - waitForAnimationToEnd:
+          timeout: 4000
+- extendedWaitUntil:
+    visible: "Welcome"
+    timeout: 30000

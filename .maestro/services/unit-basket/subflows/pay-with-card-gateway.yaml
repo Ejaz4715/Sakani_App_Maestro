@@ -1,0 +1,121 @@
+# Pay ONE order on the Sakani payment gateway with the PRE mada TEST card (same steps and safety gates
+# as e2e/full-journey-paid.yaml). Starts right after the app's "Pay now" / "Pay booking fee" tap and
+# ends back in the app. PAYS MONEY ON PRE: runs only with PAYMENT_APPROVED=true. Never log card data.
+# Requires: PAYMENT_APPROVED, PAYMENT_CARD_NUMBER, PAYMENT_CARD_EXPIRY (MM/YY), PAYMENT_CARD_CVV,
+# PAYMENT_CARD_HOLDER, PAYMENT_CARD_SCHEME (set by the caller; defaults live in the test flows).
+appId: fi.iwa.sakani
+name: Unit basket - pay one order with the test card
+---
+- assertTrue:
+    condition: ${PAYMENT_APPROVED === "true"}
+    label: "PAYMENT NOT APPROVED - pass -e PAYMENT_APPROVED=true to pay booking fees (nothing paid)"
+- evalScript: ${output.cardExpiryDigits = String(PAYMENT_CARD_EXPIRY).replace(/[^0-9]/g, '')}
+- evalScript: ${output.cardMasked = String(PAYMENT_CARD_SCHEME) + ' ****' + String(PAYMENT_CARD_NUMBER).slice(-4)}
+- assertTrue:
+    condition: ${String(PAYMENT_CARD_NUMBER).length >= 12 && !/[^0-9]/.test(String(PAYMENT_CARD_NUMBER)) && output.cardExpiryDigits.length === 4 && String(PAYMENT_CARD_CVV).length >= 3 && String(PAYMENT_CARD_CVV).length <= 4 && !/[^0-9]/.test(String(PAYMENT_CARD_CVV))}
+    label: "PAYMENT DATA - PAYMENT_CARD_NUMBER / PAYMENT_CARD_EXPIRY / PAYMENT_CARD_CVV are missing or malformed"
+
+# Payment gateway (WebView): switch to English for stable selectors
+- assertNotVisible:
+    text: '(?s)(.*There.s something wrong.*|.*the service is down.*|Error!)'
+    label: "PAY - the product reported an error before the gateway opened"
+- extendedWaitUntil:
+    visible: "Payment Gate"
+    timeout: 60000
+    label: "PAY - the payment gateway did not open"
+- extendedWaitUntil:
+    visible: "(?s).*(Immediate Payment|الدفع اللحظي).*"
+    timeout: 90000
+- runFlow:
+    when:
+      visible: "English"
+    commands:
+      - tapOn: "English"
+      - waitForAnimationToEnd:
+          timeout: 8000
+- assertVisible: "Wanted Amount To Be Paid"
+- assertVisible: "Payment Methods"
+- takeScreenshot: pay-01-gateway
+
+# Mada: the test card BIN is a mada BIN
+- tapOn: "Pay With Mada"
+# Wait until the form is ready; typing under the spinner fails silently
+- extendedWaitUntil:
+    visible: 'Card Number ?\*'
+    timeout: 90000
+- extendedWaitUntil:
+    visible: 'Card Holder ?\*'
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 10000
+# Card fields (cleared first); no screenshot or log while card number / CVV are on screen
+- tapOn:
+    below:
+      text: 'Card Number ?\*'
+- eraseText:
+    charactersToErase: 30
+- inputText: ${PAYMENT_CARD_NUMBER}
+- hideKeyboard
+- tapOn:
+    below:
+      text: 'Expiry Date ?\*'
+- eraseText:
+    charactersToErase: 10
+# MMYY digits only; the gateway adds its own separator
+- inputText: ${output.cardExpiryDigits}
+- hideKeyboard
+- tapOn:
+    below:
+      text: 'Card Holder ?\*'
+- eraseText:
+    charactersToErase: 30
+- inputText: ${PAYMENT_CARD_HOLDER}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: 'CVV ?\*'
+    direction: DOWN
+    visibilityPercentage: 60
+    timeout: 30000
+- tapOn:
+    below:
+      text: 'CVV ?\*'
+- inputText: ${PAYMENT_CARD_CVV}
+- hideKeyboard
+- evalScript: "${console.log('PAYMENT - card fields filled with ' + output.cardMasked + ' (number/CVV not logged)')}"
+- assertVisible: "Pay now"
+
+# Safety gate: the PRE app ribbon must be visible on the gateway, else stop before paying
+- evalScript: ${output.ribbonOnGateway = false}
+- runFlow:
+    when:
+      visible: 'PRE-[0-9]+(\.[0-9]+)*-[0-9]+'
+    commands:
+      - evalScript: ${output.ribbonOnGateway = true}
+- assertTrue:
+    condition: ${output.ribbonOnGateway === true}
+    label: "PAY SAFETY - the PRE ribbon is not visible on the gateway - STOPPED BEFORE Pay now (nothing paid)"
+
+# Pay now ONCE, never retried
+- tapOn:
+    text: "Pay now"
+    retryTapIfNoChange: false
+- evalScript: "${console.log('PAY NOW SUBMITTED ONCE - ' + output.cardMasked)}"
+
+# Wait for the gateway to close and the app to come back (never relaunch while processing)
+- repeat:
+    times: 12
+    while:
+      visible: "(?s).*(Payment Gate|Pay With Mada|Card Number|Processing|3-D Secure|Authenticat).*"
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 10000
+- extendedWaitUntil:
+    notVisible: "Payment Gate"
+    timeout: 60000
+    label: "PAY - the gateway is still open after Pay now - do NOT re-run, check the order read-only"
+- assertNotVisible:
+    text: '(?s)(.*[Pp]ayment (failed|declined|rejected).*|.*There.s something wrong.*)'
+    label: "PAY - the payment was declined or failed"
+- takeScreenshot: pay-02-after-payment
+- evalScript: "${console.log('PAYMENT DONE - ' + output.cardMasked)}"

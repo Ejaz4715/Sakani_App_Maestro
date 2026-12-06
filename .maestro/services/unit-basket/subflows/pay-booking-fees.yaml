@@ -1,0 +1,65 @@
+# Individual booking: pay the booking fee of every Unpaid booking (up to MAX_PAYMENTS) from
+# My bookings > Unpaid > booking > Pay booking fee, with the test card. PAYS MONEY ON PRE
+# (PAYMENT_APPROVED=true only). Starts and ends on the signed-in Account screen.
+appId: fi.iwa.sakani
+name: Unit basket - pay unpaid booking fees
+---
+- scrollUntilVisible:
+    element:
+      text: "My bookings"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "My bookings"
+- extendedWaitUntil:
+    visible: "My Bookings"
+    timeout: 45000
+- evalScript: ${output.paidCount = 0}
+- repeat:
+    times: ${Number(MAX_PAYMENTS)}
+    commands:
+      - tapOn: "Unpaid"
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - runFlow:
+          when:
+            visible: "(?s)Active\nUnpaid\n.*Unit code.*"
+          commands:
+            - tapOn:
+                text: "(?s)Active\nUnpaid\n.*Unit code.*"
+                index: 0
+            - runFlow:
+                file: dismiss-popups.yaml
+            - scrollUntilVisible:
+                element:
+                  text: "Pay booking fee"
+                direction: DOWN
+                timeout: 30000
+            - takeScreenshot: pay-00-booking-fee
+            - tapOn:
+                text: "Pay booking fee"
+                retryTapIfNoChange: false
+            - runFlow:
+                file: pay-with-card-gateway.yaml
+            - evalScript: ${output.paidCount = output.paidCount + 1}
+            # Back to My Bookings (the list refreshes when the filter is tapped again)
+            - repeat:
+                times: 3
+                while:
+                  notVisible: "My Bookings"
+                commands:
+                  - back
+                  - waitForAnimationToEnd:
+                      timeout: 4000
+- evalScript: "${console.log('BOOKING FEES - paid ' + output.paidCount + ' booking fee(s)')}"
+# Back to the Account screen
+- repeat:
+    times: 4
+    while:
+      notVisible: "Welcome"
+    commands:
+      - back
+      - waitForAnimationToEnd:
+          timeout: 4000
+- extendedWaitUntil:
+    visible: "Welcome"
+    timeout: 30000

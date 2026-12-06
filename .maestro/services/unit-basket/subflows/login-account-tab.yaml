@@ -1,0 +1,62 @@
+# Sign in from the Account tab (build PRE-4.8.1: Explore / Services / Publish Ads / Favorite / Account,
+# no Home tab) and land on the signed-in Account screen.
+# Requires: NATIONAL_ID. Safety: never taps "Update email" or "Turn on" (location).
+appId: fi.iwa.sakani
+name: Unit basket - login from the Account tab
+---
+- assertTrue:
+    condition: ${String(NATIONAL_ID).length === 10 && !/[^0-9]/.test(String(NATIONAL_ID))}
+    label: "FAIL - NATIONAL_ID is not a 10-digit ID"
+- launchApp:
+    clearState: true
+# Onboarding and popups can appear late after a cold start
+- repeat:
+    times: 10
+    while:
+      notVisible: "Publish Ads"
+    commands:
+      - runFlow:
+          file: dismiss-popups.yaml
+      - waitForAnimationToEnd:
+          timeout: 5000
+- runFlow:
+    file: dismiss-popups.yaml
+- tapOn: "Account"
+- extendedWaitUntil:
+    visible: "Log in"
+    timeout: 60000
+- tapOn: "Log in"
+- extendedWaitUntil:
+    visible: "Enter your ID, phone number,? or email"
+    timeout: 45000
+- tapOn: "Enter your ID, phone number,? or email"
+- inputText: ${NATIONAL_ID}
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Login with nafath"
+    timeout: 45000
+- assertVisible: ${NATIONAL_ID}
+- tapOn: "Confirm"
+- extendedWaitUntil:
+    notVisible: "Login with nafath"
+    timeout: 90000
+# Popups (location, survey) can appear late; "Update your contact information" is optional:
+# leave it with Back, never update the email
+- repeat:
+    times: 8
+    while:
+      notVisible: "Welcome"
+    commands:
+      - runFlow:
+          file: dismiss-popups.yaml
+      - runFlow:
+          when:
+            visible: "(Update your contact information|Number and Email Already Linked)"
+          commands:
+            - back
+      - waitForAnimationToEnd:
+          timeout: 5000
+- extendedWaitUntil:
+    visible: "Welcome"
+    timeout: 30000
+- takeScreenshot: unit-basket-00-signed-in

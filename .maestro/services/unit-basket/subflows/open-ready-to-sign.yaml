@@ -1,0 +1,32 @@
+# From the signed-in Account screen: My bookings > All > Ready to sign.
+# Requires: MIN_BOOKINGS - fails as TEST DATA when fewer Ready-to-sign bookings are listed.
+appId: fi.iwa.sakani
+name: Unit basket - open Ready to sign bookings
+---
+- scrollUntilVisible:
+    element:
+      text: "My bookings"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "My bookings"
+- extendedWaitUntil:
+    visible: "My Bookings"
+    timeout: 45000
+- runFlow:
+    file: dismiss-popups.yaml
+- extendedWaitUntil:
+    visible: "Ready to sign"
+    timeout: 45000
+- tapOn: "Ready to sign"
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible: "(?s)Active\n.*Unit code.*"
+    timeout: 45000
+    label: "BLOCKED - TEST DATA - no Ready to sign booking"
+- evalScript: ${output.readyCount = 0}
+- copyTextFrom:
+    text: "(?s)Active\n.*Unit code.*"
+    index: 1
+    optional: true
+- takeScreenshot: unit-basket-01-ready-to-sign

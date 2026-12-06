@@ -1,0 +1,85 @@
+# SAK-TC-1629 (cycle SAK-CY-89, task SAK-1866): Company user selects payment method and rejects the
+# sale contract for a unit. Cancels a real company booking - CHANGES BUSINESS DATA.
+# Precondition: the company representative NATIONAL_ID has a paid Ready to sign company booking in a
+# comprehensive-journey project with a cash payment schedule (booked by the developer, partners portal).
+appId: fi.iwa.sakani
+name: Company booking - select payment method and reject sale contract for a unit
+tags:
+  - unit-basket
+  - company-booking
+  - sak-tc-1629
+  - service
+  - e2e
+  - writes-data
+  - release-readiness
+env:
+  NATIONAL_ID: '${typeof NATIONAL_ID === "undefined" ? "1001234342" : String(NATIONAL_ID)}'
+  REASON: '${typeof REASON === "undefined" ? "Automation test - company reject sale contract" : String(REASON)}'
+  # Optional: pay Unpaid booking fees first (PAYS MONEY ON PRE). Needs BOTH -e PAY_FEES=true and
+  # -e PAYMENT_APPROVED=true, plus the card passed at run time (-e PAYMENT_CARD_NUMBER / _EXPIRY /
+  # _CVV / _HOLDER). No card data is stored in this file; never log the card number or CVV.
+  PAY_FEES: '${typeof PAY_FEES === "undefined" ? "false" : String(PAY_FEES)}'
+  PAYMENT_APPROVED: '${typeof PAYMENT_APPROVED === "undefined" ? "false" : String(PAYMENT_APPROVED)}'
+  MAX_PAYMENTS: '${typeof MAX_PAYMENTS === "undefined" ? "2" : String(MAX_PAYMENTS)}'
+  PAYMENT_CARD_SCHEME: '${typeof PAYMENT_CARD_SCHEME === "undefined" ? "mada" : String(PAYMENT_CARD_SCHEME)}'
+  PAYMENT_CARD_NUMBER: '${typeof PAYMENT_CARD_NUMBER === "undefined" ? "" : String(PAYMENT_CARD_NUMBER)}'
+  PAYMENT_CARD_EXPIRY: '${typeof PAYMENT_CARD_EXPIRY === "undefined" ? "" : String(PAYMENT_CARD_EXPIRY)}'
+  PAYMENT_CARD_CVV: '${typeof PAYMENT_CARD_CVV === "undefined" ? "" : String(PAYMENT_CARD_CVV)}'
+  PAYMENT_CARD_HOLDER: '${typeof PAYMENT_CARD_HOLDER === "undefined" ? "TEST USER" : String(PAYMENT_CARD_HOLDER)}'
+---
+# 1. Open user profile (Account)
+- runFlow:
+    file: subflows/login-account-tab.yaml
+    env:
+      NATIONAL_ID: ${NATIONAL_ID}
+# 1b. Optional precondition: pay the Unpaid booking fees first (opt-in, see env)
+- runFlow:
+    when:
+      true: ${PAY_FEES === "true"}
+    file: subflows/company-pay-booking-fees.yaml
+    env:
+      PAYMENT_APPROVED: ${PAYMENT_APPROVED}
+      MAX_PAYMENTS: ${MAX_PAYMENTS}
+      PAYMENT_CARD_SCHEME: ${PAYMENT_CARD_SCHEME}
+      PAYMENT_CARD_NUMBER: ${PAYMENT_CARD_NUMBER}
+      PAYMENT_CARD_EXPIRY: ${PAYMENT_CARD_EXPIRY}
+      PAYMENT_CARD_CVV: ${PAYMENT_CARD_CVV}
+      PAYMENT_CARD_HOLDER: ${PAYMENT_CARD_HOLDER}
+# 2-8. Company bookings > filters > Active / Ready to sign > select unit > pay > assign payment method (Cash)
+- runFlow:
+    file: subflows/company-assign-cash-one-unit.yaml
+# 9. Reject > rejection reason page
+- tapOn:
+    text: "Reject"
+    below: "(?s)${output.project}\n1 Unit selected\n1 Unit Cash Payment"
+- extendedWaitUntil:
+    visible: "Reject contracts"
+    timeout: 30000
+- assertVisible: "Rejection reason"
+- takeScreenshot: company-reject-05-reason
+- tapOn: "Write the reason"
+- inputText: ${REASON}
+# Close the keyboard by tapping the label (hideKeyboard acts as Back on this app)
+- tapOn: "Rejection reason"
+- waitForAnimationToEnd:
+    timeout: 3000
+# 10. Confirm rejection > success message and the booking is cancelled
+- tapOn: "Confirm rejection"
+- extendedWaitUntil:
+    visible: "Sales contracts rejected (successfully|sucessfully)"
+    timeout: 45000
+    label: "FAIL - no success message after Confirm rejection"
+- takeScreenshot: company-reject-06-success
+- extendedWaitUntil:
+    visible: "Company bookings"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Cancel"
+    commands:
+      - tapOn: "Cancel"
+- tapOn: "Cancelled"
+- waitForAnimationToEnd:
+    timeout: 6000
+- assertVisible: "(?s)Cancelled\n${output.project}\n.*Unit code\n${output.unitCode}\n.*"
+- takeScreenshot: company-reject-07-cancelled

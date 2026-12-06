@@ -1,0 +1,106 @@
+# Company booking (SAK-CY-89): from the signed-in Account screen open My company > Company bookings,
+# check the status filters, select ONE Ready to sign unit, pay (Continue) and assign Cash with the
+# project's first payment schedule. Ends on Sales Contract with output.project = the unit's project.
+appId: fi.iwa.sakani
+name: Unit basket - company booking select one unit and assign Cash
+---
+# 2. Company bookings
+- scrollUntilVisible:
+    element:
+      text: "Company bookings"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Company bookings"
+- extendedWaitUntil:
+    visible: "Company bookings"
+    timeout: 45000
+- runFlow:
+    file: dismiss-popups.yaml
+# 3-4. Booking status filters (All / Active / Completed / Cancelled) and sub filter (All / Unpaid / Ready to sign)
+- assertVisible: "Active"
+- assertVisible: "Completed"
+- assertVisible: "Cancelled"
+- assertVisible: "Unpaid"
+- assertVisible: "Ready to sign"
+- tapOn: "Completed"
+- tapOn: "Cancelled"
+- tapOn:
+    text: "Active"
+    index: 0
+- waitForAnimationToEnd:
+    timeout: 5000
+# 5. Active bookings that are ready to sign
+- tapOn: "Ready to sign"
+- extendedWaitUntil:
+    visible: "(?s)Active\n.*Unit code.*"
+    timeout: 45000
+    label: "BLOCKED - TEST DATA - the company has no Ready to sign booking"
+- copyTextFrom:
+    text: "(?s)Active\n.*Unit code.*"
+    index: 0
+- evalScript: ${output.project = String(maestro.copiedText).split('\n').filter(function (l) { return l && l !== 'Active' && l !== 'Paid'; })[0].trim()}
+- evalScript: ${output.unitCode = (String(maestro.copiedText).match(/Unit code\n([0-9-]+)/) || ['', ''])[1]}
+- evalScript: "${console.log('COMPANY BASKET - selected unit ' + output.unitCode + ' of project ' + output.project)}"
+- takeScreenshot: company-01-ready-to-sign
+# 6. Select one unit (its checkbox, top right of the first card)
+- tapOn: "Select"
+- extendedWaitUntil:
+    visible: "Select All"
+    timeout: 20000
+- tapOn:
+    point: "89%,31%"
+- extendedWaitUntil:
+    visible: '1/[0-9]+'
+    timeout: 15000
+    label: "FAIL - the unit was not selected"
+- takeScreenshot: company-02-unit-selected
+# 7. Pay (basket Continue) > Sales Contract
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Sales Contract"
+    timeout: 45000
+# 8. Assign payment method > Cash with the project's first payment schedule
+# (skipped when the unit already has Cash from an earlier, interrupted run)
+- waitForAnimationToEnd:
+    timeout: 4000
+- runFlow:
+    when:
+      visible: "Select payment methods"
+    commands:
+      - tapOn: "Select payment methods"
+      - extendedWaitUntil:
+          visible: "Assign payment method"
+          timeout: 45000
+      - tapOn: "(?s)Cash\n.*"
+      - waitForAnimationToEnd:
+          timeout: 4000
+      - runFlow:
+          when:
+            visible: "Select payment schedule"
+          commands:
+            - tapOn: "Select payment schedule"
+            - extendedWaitUntil:
+                visible: "(?s).*\n[0-9]+ payments\n.*"
+                timeout: 20000
+                label: "BLOCKED - TEST DATA - the project offers no payment schedule"
+            - tapOn:
+                text: "(?s).*\n[0-9]+ payments\n.*"
+                index: 0
+            - tapOn: "Confirm"
+            - waitForAnimationToEnd:
+                timeout: 4000
+      - extendedWaitUntil:
+          visible: '(?s)Cash\n1 of 1 Units will pay through Cash'
+          timeout: 15000
+      - extendedWaitUntil:
+          visible: "Units saved and completed"
+          timeout: 20000
+      - takeScreenshot: company-03-cash-assigned
+      - tapOn: "(Done|Save and continue)"
+      - extendedWaitUntil:
+          visible: "(Payment method selected successfully|Sales Contract)"
+          timeout: 30000
+- extendedWaitUntil:
+    visible: "(?s)${output.project}\n1 Unit selected\n1 Unit Cash Payment"
+    timeout: 30000
+- takeScreenshot: company-04-payment-method-saved

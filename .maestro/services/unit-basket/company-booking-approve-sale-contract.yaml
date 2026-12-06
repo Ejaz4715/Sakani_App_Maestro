@@ -1,0 +1,166 @@
+# SAK-TC-1630 (cycle SAK-CY-89, task SAK-1866): Company user selects payment method and approves the
+# sale contract. Signs a real company sale contract (OTP) - CHANGES BUSINESS DATA.
+# Precondition: the company representative NATIONAL_ID has a paid Ready to sign company booking in a
+# comprehensive-journey project with a cash payment schedule (booked by the developer, partners portal).
+appId: fi.iwa.sakani
+name: Company booking - select payment method and approve sale contract
+tags:
+  - unit-basket
+  - company-booking
+  - sak-tc-1630
+  - service
+  - e2e
+  - writes-data
+  - release-readiness
+env:
+  NATIONAL_ID: '${typeof NATIONAL_ID === "undefined" ? "1001234342" : String(NATIONAL_ID)}'
+  OTP: '${typeof OTP === "undefined" ? "1234" : String(OTP)}'
+  # Optional: pay Unpaid booking fees first (PAYS MONEY ON PRE). Needs BOTH -e PAY_FEES=true and
+  # -e PAYMENT_APPROVED=true, plus the card passed at run time (-e PAYMENT_CARD_NUMBER / _EXPIRY /
+  # _CVV / _HOLDER). No card data is stored in this file; never log the card number or CVV.
+  PAY_FEES: '${typeof PAY_FEES === "undefined" ? "false" : String(PAY_FEES)}'
+  PAYMENT_APPROVED: '${typeof PAYMENT_APPROVED === "undefined" ? "false" : String(PAYMENT_APPROVED)}'
+  MAX_PAYMENTS: '${typeof MAX_PAYMENTS === "undefined" ? "2" : String(MAX_PAYMENTS)}'
+  PAYMENT_CARD_SCHEME: '${typeof PAYMENT_CARD_SCHEME === "undefined" ? "mada" : String(PAYMENT_CARD_SCHEME)}'
+  PAYMENT_CARD_NUMBER: '${typeof PAYMENT_CARD_NUMBER === "undefined" ? "" : String(PAYMENT_CARD_NUMBER)}'
+  PAYMENT_CARD_EXPIRY: '${typeof PAYMENT_CARD_EXPIRY === "undefined" ? "" : String(PAYMENT_CARD_EXPIRY)}'
+  PAYMENT_CARD_CVV: '${typeof PAYMENT_CARD_CVV === "undefined" ? "" : String(PAYMENT_CARD_CVV)}'
+  PAYMENT_CARD_HOLDER: '${typeof PAYMENT_CARD_HOLDER === "undefined" ? "TEST USER" : String(PAYMENT_CARD_HOLDER)}'
+---
+# 1. Open user profile (Account)
+- runFlow:
+    file: subflows/login-account-tab.yaml
+    env:
+      NATIONAL_ID: ${NATIONAL_ID}
+# 1b. Optional precondition: pay the Unpaid booking fees first (opt-in, see env)
+- runFlow:
+    when:
+      true: ${PAY_FEES === "true"}
+    file: subflows/company-pay-booking-fees.yaml
+    env:
+      PAYMENT_APPROVED: ${PAYMENT_APPROVED}
+      MAX_PAYMENTS: ${MAX_PAYMENTS}
+      PAYMENT_CARD_SCHEME: ${PAYMENT_CARD_SCHEME}
+      PAYMENT_CARD_NUMBER: ${PAYMENT_CARD_NUMBER}
+      PAYMENT_CARD_EXPIRY: ${PAYMENT_CARD_EXPIRY}
+      PAYMENT_CARD_CVV: ${PAYMENT_CARD_CVV}
+      PAYMENT_CARD_HOLDER: ${PAYMENT_CARD_HOLDER}
+# 2-8. Company bookings > Active > select the booked unit > pay invoice > assign payment method >
+#      Cash > save and continue > success message
+- runFlow:
+    file: subflows/company-assign-cash-one-unit.yaml
+# 9. Approve sale contract > OTP popup
+- tapOn:
+    text: "Approve"
+    below: "(?s)${output.project}\n1 Unit selected\n1 Unit Cash Payment"
+- extendedWaitUntil:
+    visible: "Verification"
+    timeout: 30000
+- assertVisible: "OTP"
+- takeScreenshot: company-approve-05-otp
+# 10. Fill OTP and verify > success (the unit leaves Ready to sign)
+# A Gboard tip bar can pop up over the keyboard and swallow digits: close it, and retype the OTP
+# from the first box when the screen is still on Verification
+- runFlow:
+    when:
+      visible: "Check out useful Gboard tools.*"
+    commands:
+      - tapOn: "Close"
+- inputText: ${OTP}
+- repeat:
+    times: 2
+    while:
+      visible: "Verification"
+    commands:
+      - extendedWaitUntil:
+          notVisible: "Verification"
+          timeout: 15000
+          optional: true
+      - runFlow:
+          when:
+            visible: "Verification"
+          commands:
+            - runFlow:
+                when:
+                  visible: "Check out useful Gboard tools.*"
+                commands:
+                  - tapOn: "Close"
+            - tapOn:
+                point: "13%,24%"
+            - eraseText:
+                charactersToErase: 4
+            - inputText: ${OTP}
+- extendedWaitUntil:
+    notVisible: "Verification"
+    timeout: 45000
+- assertNotVisible: '(?s)(.*There.s something wrong.*|.*the service is down.*|Error!)'
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: company-approve-06-after-otp
+- repeat:
+    times: 3
+    while:
+      notVisible: "Company bookings"
+    commands:
+      - back
+      - waitForAnimationToEnd:
+          timeout: 4000
+- runFlow:
+    when:
+      visible: "Cancel"
+    commands:
+      - tapOn: "Cancel"
+# 11. Booking details > Documents > Sales contract (Signed) > View > the sale contract is present
+- tapOn:
+    text: "All"
+    index: 0
+- waitForAnimationToEnd:
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      text: "(?s)Active\n(Paid\n)?${output.project}\n.*Unit code\n${output.unitCode}\n.*"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn: "(?s)Active\n(Paid\n)?${output.project}\n.*Unit code\n${output.unitCode}\n.*"
+- runFlow:
+    file: subflows/dismiss-popups.yaml
+- extendedWaitUntil:
+    visible: "Steps to complete your booking"
+    timeout: 45000
+- assertVisible: "Sign contract"
+- assertNotVisible: "Sign sales contract"
+- takeScreenshot: company-approve-07-contract-signed
+- scrollUntilVisible:
+    element:
+      text: "Price quotation"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- assertVisible:
+    text: "Signed"
+    below: "Sales contract"
+# The Sales contract row's View is the last View before Price quotation: after the Fee Receipt row
+# when the booking had a fee, else the only View under the Documents heading
+- runFlow:
+    when:
+      visible: "Fee Receipt"
+    commands:
+      - tapOn:
+          text: "View"
+          below: "Fee Receipt"
+          above: "Price quotation"
+- runFlow:
+    when:
+      notVisible: "Fee Receipt"
+    commands:
+      - tapOn:
+          text: "View"
+          below: "The following documents are available for this booking"
+          above: "Price quotation"
+- extendedWaitUntil:
+    visible: "Download"
+    timeout: 45000
+    label: "FAIL - the sale contract did not open"
+- assertVisible: "PDF"
+- takeScreenshot: company-approve-08-sale-contract
