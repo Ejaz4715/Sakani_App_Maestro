@@ -1,0 +1,42 @@
+# SAKANI-1872-TC-003: Cancel in the Registered interest remove mode leaves the list unchanged. Never confirms a removal.
+# Read-only. Data-dependent: the expected content below belongs to account 1119880072 on PRE.
+appId: fi.iwa.sakani
+name: SAKANI-1872-TC-003 User cancels the remove mode
+tags:
+  - sakani-1872
+  - register-interested
+  - service
+  - functional
+env:
+  NATIONAL_ID: '${typeof NATIONAL_ID === "undefined" ? "1119880072" : String(NATIONAL_ID)}'
+---
+- evalScript: ${console.log('TC-003 NATIONAL_ID = [' + NATIONAL_ID + ']')}
+- launchApp:
+    clearState: true
+
+# Common part (same as TC-001): sign in, then open the Registered interest list
+- runFlow:
+    file: ../../subflows/login-4-8-1.yaml
+    env:
+      NATIONAL_ID: ${NATIONAL_ID}
+- runFlow:
+    file: subflows/open-registered-interest.yam
+
+# Wait for the list to load, then enter the remove mode
+- extendedWaitUntil:
+    visible: "Murcia complex project\nUnits under construction at Riyadh, Shaqra"
+    timeout: 30000
+- assertVisible: "Remove"
+- tapOn: "Remove"
+- extendedWaitUntil:
+    visible: "Cancel"
+    timeout: 10000
+- takeScreenshot: sakani-1872-tc-003-remove-mode
+
+# Cancel leaves the remove mode and nothing is removed
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    visible: "Remove"
+    timeout: 10000
+- assertVisible: "Murcia complex project\nUnits under construction at Riyadh, Shaqra"
+- takeScreenshot: sakani-1872-tc-003-after-cancel

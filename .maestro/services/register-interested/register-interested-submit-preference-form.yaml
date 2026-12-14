@@ -1,0 +1,59 @@
+# SAKANI-1872-TC-005: the user submits the Preference form and registers interest in mega projects / projects.
+# writes-data: this SAVES a registration of interest on the account on PRE.
+# Run only with --yes-i-understand-this-changes-business-data. After it, the account has a new registered interest.
+appId: fi.iwa.sakani
+name: SAKANI-1872-TC-005 User submits the preference form
+tags:
+  - sakani-1872
+  - register-interested
+  - service
+  - functional
+  - writes-data
+env:
+  NATIONAL_ID: '${typeof NATIONAL_ID === "undefined" ? "1119880072" : String(NATIONAL_ID)}'
+---
+- evalScript: ${console.log('TC-005 NATIONAL_ID = [' + NATIONAL_ID + ']')}
+- launchApp:
+    clearState: true
+
+# Common part: sign in
+- runFlow:
+    file: ../../subflows/login-4-8-1.yaml
+    env:
+      NATIONAL_ID: ${NATIONAL_ID}
+
+# Account tab -> Preferences -> Preference form
+- tapOn:
+    text: '(?s)Account(\s*Tab 5 of 5)?'
+    waitToSettleTimeoutMs: 500
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Preferences"
+    timeout: 30000
+- tapOn: "Preferences"
+- tapOn: "Preference form\nReview form with your preferences for properties"
+- extendedWaitUntil:
+    visible: "Register interest in projects"
+    timeout: 30000
+- assertVisible: "Next"
+- tapOn: "Next"
+
+# Change the form: toggle the Bedroom "5" chip (index 0 = Bedroom row; Bathroom has its own "5").
+# Save stays disabled until something changes, so wait for it to become enabled.
+- tapOn:
+    text: "5"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      text: "Save"
+      enabled: true
+    timeout: 10000
+- takeScreenshot: sakani-1872-tc-005-before-save
+- tapOn: "Save"
+
+# Success confirmation
+- extendedWaitUntil:
+    visible: "You have registered interest!"
+    timeout: 30000
+- assertVisible: "Thank you for your interest. You will be one of the first to know about the latest mega projects and projects release based on your preference form!"
+- takeScreenshot: sakani-1872-tc-005-success

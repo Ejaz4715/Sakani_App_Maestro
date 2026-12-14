@@ -1,0 +1,54 @@
+# Requires: NATIONAL_ID; the app freshly launched (clearState) and unauthenticated.
+# Sign in via the Nafath happy path and land on an authenticated Home.
+# Leaves the app signed in on its first screen after login.
+appId: fi.iwa.sakani
+name: Login with National ID (4.8.1)
+---
+# Safety guard: never type an unresolved or malformed ID (keep dollar-free)
+- assertTrue: ${typeof NATIONAL_ID !== "undefined" && String(NATIONAL_ID).length === 10 && !/[^0-9]/.test(String(NATIONAL_ID)) && (String(NATIONAL_ID).charAt(0) === "1" || String(NATIONAL_ID).charAt(0) === "2")}
+
+# Clear the onboarding / coach-mark overlays until the Account tab is reachable
+- runFlow:
+    file: clear-overlays.yaml
+    env:
+      ANCHOR: '(?s)Account(\s*Tab 5 of 5)?'
+
+- tapOn:
+    text: '(?s)Account(\s*Tab 5 of 5)?'
+    waitToSettleTimeoutMs: 50
+    retryTapIfNoChange: false
+
+# Guest Account screen shows "Log in"
+- extendedWaitUntil:
+    visible: "Log in"
+    timeout: 30000
+- tapOn: "Log in"
+
+# Accepts "Nefath" and "Nafath" (known login copy issue)
+- extendedWaitUntil:
+    visible: "Continue with N[ae]fath"
+    timeout: 45000
+- tapOn: "Enter your ID, phone number,? or email"
+- inputText: ${NATIONAL_ID}
+- assertVisible: ${NATIONAL_ID}
+- tapOn: "Continue"
+
+# Safety: Nafath screen must show exactly the requested ID before Confirm
+- extendedWaitUntil:
+    visible: "Login with nafath"
+    timeout: 45000
+- assertVisible: ${NATIONAL_ID}
+# Record the proven ID for the journey identity gate
+- evalScript: ${output.loginNationalId = String(NATIONAL_ID)}
+- tapOn: "Confirm"
+
+# Nafath waits for approval , then post-login screens (Number and Email Already Linked,
+# Biometrics "Maybe Later") are cleared by clear-overlays until the app shows its tab bar.
+# Wait for a POSITIVE state first: "not visible" passes too early (the spinner hides the title).
+- extendedWaitUntil:
+    visible: '(?s)(Number and Email Already Linked|Maybe Later|Preferences)'
+    timeout: 180000
+- runFlow:
+    file: clear-overlays.yaml
+    env:
+      ANCHOR: '(?s)Account(\s*Tab 5 of 5)?'

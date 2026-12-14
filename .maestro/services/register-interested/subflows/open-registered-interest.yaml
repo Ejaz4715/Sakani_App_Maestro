@@ -1,0 +1,20 @@
+# Account tab -> Preferences -> Registered interest list, then wait for the list to load. Read-only.
+# Requires: a signed-in session (call login-4-8-1.yaml first).
+# The shared open-account-tab / open-account-service helpers still use the old 4-tab labels
+# ("Account Tab 4 of 4"), so they are not used here.
+appId: fi.iwa.sakani
+name: Open the Registered interest list
+---
+- tapOn:
+    text: '(?s)Account(\s*Tab 5 of 5)?'
+    waitToSettleTimeoutMs: 500
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Preferences"
+    timeout: 30000
+- tapOn: "Preferences"
+- tapOn: "Registered interest\nView megaprojects, projects, developers and more you have registered interest for"
+# The list loads from the backend (skeleton placeholders first)
+- extendedWaitUntil:
+    visible: "Mega projects"
+    timeout: 30000
