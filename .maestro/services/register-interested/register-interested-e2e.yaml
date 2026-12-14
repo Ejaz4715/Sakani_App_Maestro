@@ -1,0 +1,129 @@
+# SAKANI-1872-E2E-001: Register of interest end-to-end - view list -> filter by category -> cancel remove -> submit preference form.
+# One login for the whole journey. Never confirms a removal (TC-004 runs on its own, so it never deletes the Murcia registration this journey needs).
+appId: fi.iwa.sakani
+name: SAKANI-1872-E2E-001 Register of interest end-to-end - list, filter, cancel remove, preference form
+tags:
+  - sakani-1872
+  - register-interested
+  - e2e
+  - service
+  - release-readiness
+  - writes-data
+env:
+  NATIONAL_ID: '${typeof NATIONAL_ID === "undefined" ? "1119880072" : String(NATIONAL_ID)}'
+---
+- evalScript: ${console.log('E2E-001 NATIONAL_ID = [' + NATIONAL_ID + ']')}
+- launchApp:
+    clearState: true
+
+# Sign in once for the whole journey
+- runFlow:
+    file: ../../subflows/login-4-8-1.yaml
+    env:
+      NATIONAL_ID: ${NATIONAL_ID}
+
+# 1. View the Registered interest list (TC-001)
+- runFlow:
+    file: subflows/open-registered-interest.yaml
+- assertVisible: "Registered interest"
+- assertVisible: "Mega projects"
+- assertVisible: "Projects"
+- assertVisible: "Brokers"
+- extendedWaitUntil:
+    visible: "Murcia complex project\nUnits under construction at Riyadh, Shaqra"
+    timeout: 30000
+- takeScreenshot: sakani-1872-e2e-001-01-list
+# 2. Filter by category (TC-002). Chips are multi-select toggles: select, check, deselect.
+- tapOn: "Mega projects"
+- extendedWaitUntil:
+    visible: "Your register interest list is empty"
+    timeout: 30000
+- assertVisible: "Explore marketplace"
+- takeScreenshot: sakani-1872-e2e-001-02-filter-mega-projects
+- tapOn: "Mega projects"
+
+- tapOn: "Projects"
+- extendedWaitUntil:
+    visible: "Murcia complex project\nUnits under construction at Riyadh, Shaqra"
+    timeout: 30000
+- takeScreenshot: sakani-1872-e2e-001-03-filter-projects
+- tapOn: "Projects"
+
+- tapOn: "Brokers"
+- extendedWaitUntil:
+    visible: "Your register interest list is empty"
+    timeout: 30000
+- assertVisible: "Explore marketplace"
+- takeScreenshot: sakani-1872-e2e-001-04-filter-brokers
+- tapOn: "Brokers"
+
+- tapOn: "Developers"
+- extendedWaitUntil:
+    visible: "Your register interest list is empty"
+    timeout: 30000
+- assertVisible: "Explore marketplace"
+- takeScreenshot: sakani-1872-e2e-001-05-filter-developers
+- tapOn: "Developers"
+
+# 3. Cancel the remove mode (TC-003): nothing is removed
+- extendedWaitUntil:
+    visible: "Murcia complex project\nUnits under construction at Riyadh, Shaqra"
+    timeout: 30000
+- assertVisible: "Remove"
+- tapOn: "Remove"
+- extendedWaitUntil:
+    visible: "Cancel"
+    timeout: 10000
+- takeScreenshot: sakani-1872-e2e-001-06-remove-mode
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    visible: "Remove"
+    timeout: 10000
+- assertVisible: "Murcia complex project\nUnits under construction at Riyadh, Shaqra"
+- takeScreenshot: sakani-1872-e2e-001-07-after-cancel
+
+# 4. Submit the Preference form (TC-005): tap the Account tab, no relaunch.
+# If the list page hides the tab bar, one Back returns to it first.
+- runFlow:
+    when:
+      notVisible: '(?s)Account(\s*Tab 5 of 5)?'
+    commands:
+      - back
+- tapOn:
+    text: '(?s)Account(\s*Tab 5 of 5)?'
+    waitToSettleTimeoutMs: 500
+    retryTapIfNoChange: false
+# The Account tab returns to the Preferences page we came from (Registered interest / Preference form rows).
+# Tap "Preferences" only when that page is not already open.
+- extendedWaitUntil:
+    visible: '(?s)(Preference form|Preferences)'
+    timeout: 30000
+- runFlow:
+    when:
+      notVisible: "Preference form"
+    commands:
+      - tapOn: "Preferences"
+- tapOn: "Preference form\nReview form with your preferences for properties"
+- extendedWaitUntil:
+    visible: "Register interest in projects"
+    timeout: 30000
+- assertVisible: "Next"
+- tapOn: "Next"
+
+# Save stays disabled until something changes: toggle the Bedroom "5" chip (index 0 = Bedroom row)
+- tapOn:
+    text: "5"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      text: "Save"
+      enabled: true
+    timeout: 10000
+- takeScreenshot: sakani-1872-e2e-001-08-before-save
+- tapOn: "Save"
+
+- extendedWaitUntil:
+    visible: "You have registered interest!"
+    timeout: 30000
+- assertVisible: "Thank you for your interest. You will be one of the first to know about the latest mega projects and projects release based on your preference form!"
+- takeScreenshot: sakani-1872-e2e-001-09-success

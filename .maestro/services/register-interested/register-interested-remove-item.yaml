@@ -1,0 +1,50 @@
+# SAKANI-1872-TC-004: the user removes his registered interest.
+# writes-data: this REMOVES the registration from the account on PRE (irreversible from the flow).
+# Run only with --yes-i-understand-this-changes-business-data. After it runs, TC-002 / TC-003 find no
+# "Murcia complex project", so register it again before re-running them.
+appId: fi.iwa.sakani
+name: SAKANI-1872-TC-004 User removes his registered interest
+tags:
+  - sakani-1872
+  - register-interested
+  - service
+  - functional
+  - writes-data
+env:
+  NATIONAL_ID: '${typeof NATIONAL_ID === "undefined" ? "1119880072" : String(NATIONAL_ID)}'
+---
+- evalScript: ${console.log('TC-004 NATIONAL_ID = [' + NATIONAL_ID + ']')}
+- launchApp:
+    clearState: true
+
+# Common part (same as TC-001): sign in, then open the Registered interest list
+- runFlow:
+    file: ../../subflows/login-4-8-1.yaml
+    env:
+      NATIONAL_ID: ${NATIONAL_ID}
+- runFlow:
+    file: subflows/open-registered-interest.yaml
+
+# Wait for the list to load, then enter the remove mode
+- extendedWaitUntil:
+    visible: "Murcia complex project\nUnits under construction at Riyadh, Shaqra"
+    timeout: 30000
+- tapOn: "Remove"
+- extendedWaitUntil:
+    visible: "Cancel"
+    timeout: 10000
+
+# Select the item (unlabeled check circle on the card), then the Remove button shows next to Cancel
+- tapOn:
+    point: 9%,23%
+- assertVisible: "Cancel"
+- assertVisible: "Remove"
+- takeScreenshot: sakani-1872-tc-004-item-selected
+- tapOn: "Remove"
+
+# The list is now empty
+- extendedWaitUntil:
+    visible: "Your register interest list is empty"
+    timeout: 30000
+- assertVisible: "Explore marketplace"
+- takeScreenshot: sakani-1872-tc-004-after-remove
