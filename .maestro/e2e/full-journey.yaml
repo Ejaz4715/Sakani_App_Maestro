@@ -89,7 +89,7 @@ env:
     optional: true
     commands:
       - tapOn:
-          point: "55%,11%"
+          point: "55%,8%"
       - extendedWaitUntil:
           visible:
             text: "Cancel"
@@ -110,7 +110,7 @@ env:
                     rightOf: "Enter Region, City, Neighborhood, Street, Project, Developer, Building Number, Block Number"
                 commands:
                   - tapOn:
-                      point: "55%,11%"
+                      point: "55%,8%"
                   - waitForAnimationToEnd:
                       timeout: 8000
 - extendedWaitUntil:
@@ -236,9 +236,21 @@ env:
 
 # Always answer Yes to "reserve another unit" (discards earlier pending booking)
 # Stop point: "Active contract detected" fails as a blocker, nothing committed
+# Build 1375 (PRE-4.8.2): a "Reserve Unit" Disclaimer (Subsidy matrix) can come before the summary;
+# accept its terms checkbox and Continue
 - extendedWaitUntil:
-    visible: "(?s)(Booking summary|You are reserving another unit.*|.*Active contract detected.*)"
+    visible: "(?s)(Booking summary|You are reserving another unit.*|.*Active contract detected.*|I have read and understood the terms and conditions of the contract)"
     timeout: 45000
+- runFlow:
+    when:
+      visible: "I have read and understood the terms and conditions of the contract"
+    commands:
+      - takeScreenshot: journey-4-reserve-unit-disclaimer
+      - tapOn:
+          text: "I have read and understood the terms and conditions of the contract"
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn: "^Continue$"
 - runFlow:
     when:
       visible: "(?s).*Active contract detected.*"

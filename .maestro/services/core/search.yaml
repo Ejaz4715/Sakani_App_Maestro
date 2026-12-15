@@ -42,7 +42,7 @@ tags:
             notVisible: "Enter Region, City, Neighborhood, Street, Project, Developer, Building Number, Block Number"
           commands:
             - tapOn:
-                point: "55%,11%"
+                point: "55%,8%"
             - waitForAnimationToEnd:
                 timeout: 8000
 
@@ -70,7 +70,7 @@ tags:
 
 # SRCH-002: partial term returns grouped autocomplete results
 - tapOn:
-    point: "55%,11%"
+    point: "55%,8%"
 - extendedWaitUntil:
     visible: "Enter Region, City, Neighborhood, Street, Project, Developer, Building Number, Block Number"
     timeout: 30000
@@ -97,7 +97,7 @@ tags:
 
 # SRCH-008: earlier searches of this run are listed on reopen
 - tapOn:
-    point: "55%,11%"
+    point: "55%,8%"
 - extendedWaitUntil:
     visible: "Recent searches"
     timeout: 30000
