@@ -1,0 +1,59 @@
+# DESTRUCTIVE: books ONE unit (zero fee), signs its sales contract (PRE OTP) and extends the price quotation (free).
+# Project: normal (non-comprehensive) off-plan project - admin 3639. Needs a user with NO active booking (the app allows one).
+# BOOK=false: skip booking and extend the user's existing Active booking in PROJECT instead.
+appId: fi.iwa.sakani
+name: Extend PQ v1 - normal flow (off-plan, booking fee off)
+tags:
+  - critical
+  - extend-pq
+env:
+  NATIONAL_ID: '${typeof NATIONAL_ID === "undefined" ? "" : String(NATIONAL_ID)}'
+  PROJECT: '${typeof PROJECT === "undefined" ? "Automation Project Offplan 20261115133855" : String(PROJECT)}'
+  PROJECT_SEARCH: '${typeof PROJECT_SEARCH === "undefined" ? "20261115133855" : String(PROJECT_SEARCH)}'
+  BOOK: '${typeof BOOK === "undefined" ? "true" : String(BOOK)}'
+---
+- evalScript: ${console.log('EXTEND PQ v1 TARGET NATIONAL_ID = [' + NATIONAL_ID + '] PROJECT [' + PROJECT + '] BOOK=' + BOOK)}
+- assertTrue:
+    condition: ${String(NATIONAL_ID).length === 10 && !/[^0-9]/.test(String(NATIONAL_ID))}
+    label: "FAIL - pass -e NATIONAL_ID=<user without an active booking> - nothing started"
+
+# Book a unit (ends on the new booking's Booking Details)
+- runFlow:
+    when:
+      true: ${String(BOOK) === "true"}
+    file: full-journey.yaml
+    env:
+      NATIONAL_ID: ${NATIONAL_ID}
+      PROJECT: ${PROJECT}
+      PROJECT_SEARCH: ${PROJECT_SEARCH}
+
+# Or open the existing Active booking in PROJECT
+- runFlow:
+    when:
+      true: ${String(BOOK) !== "true"}
+    commands:
+      - launchApp:
+          clearState: true
+      - runFlow:
+          file: ../subflows/login.yaml
+          env:
+            NATIONAL_ID: ${NATIONAL_ID}
+      - runFlow:
+          file: ../subflows/open-account-tab.yaml
+          env:
+            DESTINATION: "My bookings"
+      - tapOn: "My bookings"
+      - extendedWaitUntil:
+          visible: 'Active\s*Tab 2 of 4'
+          timeout: 20000
+      - tapOn: 'Active\s*Tab 2 of 4'
+      - scrollUntilVisible:
+          element:
+            text: "(?s).*${PROJECT_SEARCH}.*\nActive\n.*"
+          direction: DOWN
+          timeout: 30000
+          label: "EXTEND PQ - no Active booking in ${PROJECT}"
+      - tapOn: "(?s).*${PROJECT_SEARCH}.*\nActive\n.*"
+
+- runFlow:
+    file: ../subflows/extend-pq.yaml
