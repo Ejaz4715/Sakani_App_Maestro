@@ -47,7 +47,17 @@ try {
   freshRun = false;
 }
 
-if (freshRun) {
+// huawei suite: passes are kept across runs, so the report is built from every saved pass
+// (plus this run's non-PASS flows) instead of from this run's output alone.
+const args = process.argv.slice(2);
+const scopeAt = args.indexOf('--scope');
+const huaweiScope = scopeAt >= 0 && (args[scopeAt + 1] || '').split(',').includes('huawei');
+
+if (huaweiScope && !args.includes('--list')) {
+  console.log('\nrun-and-report: huawei suite - saving passes and building the report from all saved passes...');
+  reportCode = node('save-passes.js', freshRun ? ['--with-current'] : []);
+  if (reportCode !== 0) console.error(`run-and-report: REPORT GENERATION FAILED (exit ${reportCode}).`);
+} else if (freshRun) {
   console.log('\nrun-and-report: building the report (merge-results -> generate-dashboard)...');
   reportCode = node('merge-results.js');
   if (reportCode === 0) reportCode = node('generate-dashboard.js');

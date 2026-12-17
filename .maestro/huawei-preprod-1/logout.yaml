@@ -1,0 +1,35 @@
+# Login with phone number + OTP, open the Account tab, log out, and verify the guest state.
+# Requires: LOGIN_IDENTIFIER and LOGIN_OTP (test data, defaults in login-with-sms.yaml).
+appId: fi.iwa.sakani
+name: Logout after login
+tags:
+  - health-check
+---
+- runFlow:
+    file: login-with-sms.yaml
+
+# Account tab
+- tapOn:
+    text: '(?s)Account(\s*Tab 4 of 4)?'
+    waitToSettleTimeoutMs: 50
+    retryTapIfNoChange: false
+
+# Log out with confirmation
+- scrollUntilVisible:
+    element:
+      text: "Log out"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "Log out"
+- extendedWaitUntil:
+    visible: "Are you sure you want to log out?"
+    timeout: 30000
+- tapOn: "Yes, log out"
+
+# Guest state: survey/overlays cleared, then Log in is offered and Log out is gone
+- runFlow:
+    file: ../subflows/clear-overlays.yaml
+    env:
+      ANCHOR: "Log in"
+- assertVisible: "Log in"
+- assertNotVisible: "Log out"

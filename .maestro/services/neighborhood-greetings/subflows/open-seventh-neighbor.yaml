@@ -39,7 +39,7 @@ name: Open the Seventh Neighbor service
       visible: "Start Connecting"
     commands:
       - tapOn:
-          point: "10%,35%"
+          point: "10%,38%"
       - waitForAnimationToEnd:
           timeout: 5000
 

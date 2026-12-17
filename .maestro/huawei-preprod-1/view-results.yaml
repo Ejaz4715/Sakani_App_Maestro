@@ -1,0 +1,47 @@
+﻿# View Eligibility Result: log in as a user who already has a result, open it from Account, check it is shown.
+# Read-only: no registration, no form, no Appeal. Run with: --env NATIONAL_ID=<10-digit ID of a user with a result>
+appId: fi.iwa.sakani
+name: View Eligibility Result
+tags:
+  - health-check
+  - eligibility
+  - read-only
+env:
+  # No default account: pass it at run time (--env NATIONAL_ID=...)
+  NATIONAL_ID: '${typeof NATIONAL_ID === "undefined" ? "" : String(NATIONAL_ID)}'
+---
+- assertTrue:
+    condition: ${String(NATIONAL_ID).length === 10 && !/[^0-9]/.test(String(NATIONAL_ID))}
+    label: "NATIONAL_ID is required (--env NATIONAL_ID=<10 digits>): the ID of a user who already has an eligibility result - nothing started"
+
+- launchApp:
+    clearState: true
+- runFlow:
+    file: login.yaml
+    env:
+      NATIONAL_ID: ${NATIONAL_ID}
+
+# Account -> Eligibility checker status
+- runFlow:
+    file: ../subflows/open-account-tab.yaml
+    env:
+      DESTINATION: "My bookings"
+- evalScript: ${output.accountService = "(?s)Eligibility checker status.*"}
+- runFlow:
+    file: ../subflows/open-account-service.yaml
+
+# The saved result is shown (not the intro and not a form step)
+- extendedWaitUntil:
+    visible: '(?si).*\beligible for\b.*'
+    timeout: 60000
+    label: "RESULT - no saved eligibility result is shown for this user (intro or form instead) - use an ID that already has a result"
+- assertNotVisible:
+    text: "Check your eligibility"
+    label: "RESULT - the Eligibility introduction is shown: this user has no saved result"
+- assertNotVisible:
+    text: "Step [0-9] of 3"
+    label: "RESULT - an eligibility form step is shown instead of the result"
+- takeScreenshot: view-eligibility-result
+- copyTextFrom:
+    text: '(?si).*\beligible for\b.*'
+- evalScript: "${console.log('VIEW ELIGIBILITY RESULT - user [' + NATIONAL_ID + '] result [' + String(maestro.copiedText).replace(/\\n/g, ' | ') + ']')}"

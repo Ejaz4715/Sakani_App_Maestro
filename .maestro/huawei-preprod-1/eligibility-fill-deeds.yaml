@@ -1,0 +1,120 @@
+# Eligibility (huawei copy): set every deed to Deed Type "Housing" and Construction Status "Completed constructing".
+# No deed-number anchoring: fill the first empty field on screen, repeat until none is left.
+appId: fi.iwa.sakani
+name: Eligibility - complete all deeds (Housing / Completed constructing)
+---
+- runFlow:
+    when:
+      visible: "(3\\. )?Deed information"
+    commands:
+      - evalScript: ${output.deedFilled = 0}
+      - evalScript: ${output.deedEmptyPasses = 0}
+      # Start from the top so no empty field is left above the screen
+      - repeat:
+          times: 4
+          commands:
+            - swipe:
+                start: "50%,35%"
+                end: "50%,75%"
+                duration: 600
+      - waitForAnimationToEnd:
+          timeout: 2000
+      - repeat:
+          times: 24
+          while:
+            true: ${output.deedEmptyPasses < 2}
+          commands:
+            - evalScript: ${output.deedFoundThisPass = false}
+            - runFlow:
+                when:
+                  visible:
+                    text: "Select an option"
+                    above: "Confirm"
+                commands:
+                  - evalScript: ${output.deedFoundThisPass = true}
+                  - evalScript: ${output.deedFilled = output.deedFilled + 1}
+                  - tapOn:
+                      text: "Select an option"
+                      above: "Confirm"
+                      index: 0
+                      retryTapIfNoChange: false
+                  # The list sheet is the only screen with a Cancel button
+                  - extendedWaitUntil:
+                      visible: "Cancel"
+                      timeout: 8000
+                      label: "DEED - the dropdown list did not open after tapping an empty field"
+                  # Let the sheet finish sliding up before any tap (a tap during the animation misses or picks a neighbour)
+                  - waitForAnimationToEnd:
+                      timeout: 3000
+                  - takeScreenshot: elig-deed-list
+                  # Construction Status list -> 2nd item; Deed Type list -> 1st item (Housing)
+                  - runFlow:
+                      when:
+                        visible: "Under constructing"
+                      commands:
+                        - tapOn:
+                            point: "50%,76%"
+                            retryTapIfNoChange: false
+                  - runFlow:
+                      when:
+                        notVisible: "Under constructing"
+                      commands:
+                        - tapOn:
+                            point: "50%,74%"
+                            retryTapIfNoChange: false
+                  - waitForAnimationToEnd:
+                      timeout: 2000
+                  # If the tap missed and the list is still open, close it; the field stays empty and the loop retries it
+                  - runFlow:
+                      when:
+                        visible: "Cancel"
+                      commands:
+                        - tapOn: "Cancel"
+                        - waitForAnimationToEnd:
+                            timeout: 2000
+            - runFlow:
+                when:
+                  true: ${output.deedFoundThisPass === true}
+                commands:
+                  - evalScript: ${output.deedEmptyPasses = 0}
+            - runFlow:
+                when:
+                  true: ${output.deedFoundThisPass !== true}
+                commands:
+                  - evalScript: ${output.deedEmptyPasses = output.deedEmptyPasses + 1}
+                  - swipe:
+                      start: "50%,70%"
+                      end: "50%,40%"
+                      duration: 600
+                  - waitForAnimationToEnd:
+                      timeout: 3000
+      # Some accounts (e.g. ID 13000xxxxx) arrive with the deeds already filled: nothing to set is fine,
+      # the values are verified below before Confirm.
+      - evalScript: "${console.log('DEED INFORMATION - fields filled by the flow: ' + output.deedFilled + (output.deedFilled === 0 ? ' (deeds were already filled)' : ''))}"
+      - assertVisible:
+          text: "Housing"
+          label: "DEED - Deed Type Housing is not shown"
+      - assertVisible:
+          text: "Completed constructing"
+          label: "DEED - Construction Status Completed constructing is not shown"
+      - takeScreenshot: elig-6-deeds-complete
+      # A wrong item must not have been picked
+      - assertNotVisible:
+          text: "(Under constructing|Empty land|Mortgaged|Commercial|Agricultural)"
+          label: "DEED - a value other than Housing / Completed constructing was chosen"
+      # Every deed must now show both values and Confirm must be enabled
+      - extendedWaitUntil:
+          visible:
+            text: "Confirm"
+            enabled: true
+          timeout: 10000
+          label: "DEED - Confirm is still disabled, a Deed Type or Construction Status remains empty"
+      # State-changing: Confirm once, never re-tapped
+      - tapOn:
+          text: "Confirm"
+          retryTapIfNoChange: false
+      - waitForAnimationToEnd:
+          timeout: 15000
+      - assertNotVisible:
+          text: '(?s)(.*There.s something wrong.*|.*the service is down.*|Error!)'
+          label: "DEED INFORMATION - the product reported an error after Confirm"
