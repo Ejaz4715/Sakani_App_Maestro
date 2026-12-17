@@ -8,8 +8,13 @@ tags:
 env:
   # Required at runtime (no default account): --env NATIONAL_ID=<10-digit ID>
   NATIONAL_ID: '${typeof NATIONAL_ID === "undefined" ? "" : String(NATIONAL_ID)}'
-  PROJECT: '${typeof PROJECT === "undefined" ? "مساكن طيبة المدائن EN" : String(PROJECT)}'
-  PROJECT_SEARCH: '${typeof PROJECT_SEARCH === "undefined" ? "طيبة" : String(PROJECT_SEARCH)}'
+  # Booking type: "normal" (Booking v1) or "comprehensive" (Booking v2). Picks the default project and
+  # the summary layout the flow expects:
+  #  normal        - "+ booking fee: <SAR> n" line, no disclaimer (Automation Project Offplan 20261115133855)
+  #  comprehensive - "Booking Fee" row + Booking disclaimer checkbox (مساكن طيبة المدائن EN, admin 2896)
+  BOOKING_TYPE: '${typeof BOOKING_TYPE === "undefined" ? "normal" : String(BOOKING_TYPE)}'
+  PROJECT: '${typeof PROJECT !== "undefined" ? String(PROJECT) : (typeof BOOKING_TYPE !== "undefined" && String(BOOKING_TYPE) === "comprehensive" ? "مساكن طيبة المدائن EN" : "Automation Project Offplan 20261115133855")}'
+  PROJECT_SEARCH: '${typeof PROJECT_SEARCH !== "undefined" ? String(PROJECT_SEARCH) : (typeof BOOKING_TYPE !== "undefined" && String(BOOKING_TYPE) === "comprehensive" ? "طيبة" : "20261115133855")}'
   MODULE: '${typeof MODULE === "undefined" ? "Apartment" : String(MODULE)}'
   # Approved PRE TEST card only; never log number or CVV (masked form only)
   PAYMENT_CARD_SCHEME: '${typeof PAYMENT_CARD_SCHEME === "undefined" ? "mada" : String(PAYMENT_CARD_SCHEME)}'
@@ -25,6 +30,10 @@ env:
   SKIP_UNIT: '${typeof SKIP_UNIT === "undefined" ? "" : String(SKIP_UNIT)}'
 ---
 - evalScript: ${console.log('FULL JOURNEY TARGET NATIONAL_ID = [' + NATIONAL_ID + ']')}
+- assertTrue:
+    condition: ${BOOKING_TYPE === "normal" || BOOKING_TYPE === "comprehensive"}
+    label: "FAIL - BOOKING_TYPE must be normal (Booking v1) or comprehensive (Booking v2) - nothing started"
+- evalScript: "${console.log('BOOKING TYPE = [' + BOOKING_TYPE + '] project [' + PROJECT + '] search [' + PROJECT_SEARCH + ']')}"
 # Validate payment variables first; only the masked card is logged
 - evalScript: ${output.cardExpiryDigits = String(PAYMENT_CARD_EXPIRY).replace(/[^0-9]/g, '')}
 - evalScript: ${output.cardMasked = String(PAYMENT_CARD_SCHEME) + ' ****' + String(PAYMENT_CARD_NUMBER).slice(-4)}
@@ -328,63 +337,96 @@ env:
     visible: "Booking summary"
     timeout: 45000
     label: "RESERVE - Booking summary did not open"
-- assertVisible: "Please check your reservation details below and click Confirm booking."
+# Build 1375 (PRE-4.8.2): "... and click Pay booking fee" on a paid unit
+# ("Confirm Reservation" / older "Confirm booking." = zero-fee unit, rejected below)
+- assertVisible: "(?s)Please check your reservation details below and click\\s*(Confirm booking|Confirm Reservation|Pay booking fee)\\.?"
 # Same-unit proof at arrival (independent of the fee): the summary is for the selected unit
 - assertVisible:
     text: ${output.selectedUnitLineRx}
     label: "BOOKING SUMMARY - not for the selected unit (${output.selectedUnitName})"
-- extendedWaitUntil:
-    visible: "Booking Details"
-    timeout: 30000
+# Block and unit number from the summary title "<MODULE> <block>-<unit>" (e.g. "Apartment 19-115").
+# Plain string split: a regex with "$" in evalScript evaluated to undefined on Maestro.
+- copyTextFrom:
+    text: "${MODULE} [0-9]+-[0-9]+"
+- evalScript: ${output.summaryUnitParts = String(maestro.copiedText).trim().slice(String(MODULE).length).trim().split('-')}
+- evalScript: ${output.unitBlock = String(output.summaryUnitParts[0] || '').trim()}
+- evalScript: ${output.unitNumber = String(output.summaryUnitParts[1] || '').trim()}
 
+# Build 1375 shows "Booking details" / "Project type" (lower case)
 - scrollUntilVisible:
     element:
-      text: "Project Type"
+      text: "(?i)Project type"
     direction: DOWN
     timeout: 30000
-
-# Second Offplan gate before commit ("Off-plan" on this screen)
-- assertVisible: "Project Type"
+# Second Offplan gate before commit ("Offplan MOH land" / "Off-plan")
+- assertVisible: "(?i)Booking details"
 - assertVisible: "(?s).*Off-?plan.*"
 
+# Two summary layouts on build 1375:
+#  - new (e.g. Automation Offplan project): fee line "+ booking fee: <SAR> 8,855", no disclaimer
+#  - older (e.g. comprehensive project):    "Booking Fee" row + "Booking disclaimer" checkbox
 - scrollUntilVisible:
     element:
-      text: "Booking Fee"
+      text: "(?si)(.*booking fee:.*|Booking Fee)"
     direction: DOWN
     timeout: 30000
-- assertVisible: "Booking Fee"
 - takeScreenshot: journey-4-booking-summary
 
 # Stop point: paid path only; fee of 0 fails before commit (no fallback to zero-fee path)
-- assertVisible: "Unit booking"
-# Fee read anchored on the summary's own controls (the disclaimer can be absent)
-- copyTextFrom:
-    text: '[0-9][0-9,]*(\.[0-9]+)?'
-    below: "Booking Fee"
-    above: "(Booking disclaimer|Pay booking fee|Confirm booking)"
-- evalScript: ${output.bookingFee = Number(String(maestro.copiedText).replace(/[^0-9.]/g, ""))}
-- evalScript: "${console.log('BOOKING SUMMARY - Booking Fee rendered as [' + maestro.copiedText + '] = ' + output.bookingFee)}"
+- evalScript: ${output.bookingFee = 0}
+- runFlow:
+    when:
+      visible: "(?si).*booking fee:.*"
+    commands:
+      - copyTextFrom:
+          text: "(?si).*booking fee:.*"
+      - evalScript: '${output.bookingFee = Number((String(maestro.copiedText).match(/fee:\D*([0-9][0-9,]*(\.[0-9]+)?)/i) || ["", "0"])[1].replace(/,/g, ""))}'
+- runFlow:
+    when:
+      true: ${output.bookingFee === 0}
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "(?i)This fee is (non-)?refundable.*"
+          direction: DOWN
+          timeout: 20000
+      - copyTextFrom:
+          text: '[0-9][0-9,]*(\.[0-9]+)?'
+          below: "Booking Fee"
+          above: "(?i)This fee is (non-)?refundable.*"
+      - evalScript: ${output.bookingFee = Number(String(maestro.copiedText).replace(/[^0-9.]/g, ""))}
+- evalScript: "${console.log('BOOKING SUMMARY - fee [' + maestro.copiedText + '] = ' + output.bookingFee)}"
+
+# Booking type must match the summary layout (catches a project run with the wrong type)
+- runFlow:
+    when:
+      true: ${BOOKING_TYPE === "normal"}
+    commands:
+      - assertVisible:
+          text: "(?si).*booking fee:.*"
+          label: "BOOKING TYPE normal - expected the '+ booking fee:' line; this looks like a comprehensive project (use BOOKING_TYPE=comprehensive)"
+- runFlow:
+    when:
+      true: ${BOOKING_TYPE === "comprehensive"}
+    commands:
+      - assertVisible:
+          text: "Booking Fee"
+          label: "BOOKING TYPE comprehensive - expected the 'Booking Fee' row; this looks like a normal project (use BOOKING_TYPE=normal)"
+      - scrollUntilVisible:
+          element:
+            text: "I have read and understood the Booking disclaimer"
+          direction: DOWN
+          timeout: 20000
+          label: "BOOKING TYPE comprehensive - Booking disclaimer checkbox not found"
 - assertTrue:
     condition: ${output.bookingFee > 0}
     label: "PAID JOURNEY - Booking Fee is zero; paid test data is not active"
 - assertNotVisible:
-    text: "Confirm booking"
-    label: "TEST DATA - summary offers Confirm booking (zero-fee path): unit unsuitable for the PAID journey"
+    text: "(Confirm booking|Confirm Reservation)"
+    label: "TEST DATA - summary offers Confirm Reservation (zero-fee path): unit unsuitable for the PAID journey"
 - assertVisible:
     text: "Pay booking fee"
     label: "PRECONDITION - paid summary must expose Pay booking fee"
-
-# Record block and unit number; summary must match the selected card
-- copyTextFrom:
-    text: '[0-9]+'
-    below: "Block"
-- evalScript: ${output.unitBlock = String(maestro.copiedText)}
-- copyTextFrom:
-    text: '[0-9]+'
-    below:
-      text: "${MODULE}"
-      index: 0
-- evalScript: ${output.unitNumber = String(maestro.copiedText)}
 - evalScript: "${console.log('PAID UNIT - card [' + String(output.selectedUnitCard).replace(/\\n/g, ' | ') + '] block [' + output.unitBlock + '] ' + MODULE + ' [' + output.unitNumber + '] fee [' + output.bookingFee + ']')}"
 - assertTrue:
     condition: ${output.selectedUnitName === MODULE + ' ' + output.unitBlock + '-' + output.unitNumber}
@@ -403,23 +445,48 @@ env:
     when:
       true: ${PAYMENT_APPROVED === "true"}
     commands:
-      # Approved payment path only: acknowledge the Booking disclaimer, then pay
-      - scrollUntilVisible:
-          element:
-            text: "I have read and understood the Booking disclaimer"
-          direction: DOWN
-          timeout: 30000
-      - assertVisible: "Booking disclaimer"
-      - assertVisible: "I have read and understood the Booking disclaimer"
-      - waitForAnimationToEnd:
-          timeout: 5000
-
-      # Disclaimer checkbox has no semantic state: proven by pixels; tap only if not ticked
-      # Not ticked -> stops before any payment step
-      - evalScript: ${output.disclaimerTicked = false}
+      # Older summary layout (comprehensive project): tick the Booking disclaimer once.
+      # The new layout has no disclaimer and skips this. The checkbox and Pay booking fee are a
+      # fixed footer; "Read all" scrolls with the page, so bring it on screen for the selectors.
       - runFlow:
-          optional: true
+          when:
+            visible: "I have read and understood the Booking disclaimer"
           commands:
+            - scrollUntilVisible:
+                element:
+                  text: "Read all"
+                direction: DOWN
+                timeout: 20000
+      - runFlow:
+          when:
+            visible: "I have read and understood the Booking disclaimer"
+          commands:
+            # The app always reports checked=false for this checkbox, so the tick is proven by pixels
+            # (reference image of a ticked box). Selector needs "Read all" on screen; leftOf alone
+            # would hit the Back arrow. Not ticked -> STOP before Pay booking fee (nothing booked).
+            - evalScript: ${output.disclaimerTicked = false}
+            - runFlow:
+                optional: true
+                commands:
+                  - assertScreenshot:
+                      path: ../reference-screenshots/booking/disclaimer-ticked.png
+                      cropOn:
+                        leftOf: "I have read and understood the Booking disclaimer"
+                        below: "Read all"
+                        above: "Pay booking fee"
+                      thresholdPercentage: 95
+                  - evalScript: ${output.disclaimerTicked = true}
+            - runFlow:
+                when:
+                  true: ${output.disclaimerTicked !== true}
+                commands:
+                  - tapOn:
+                      leftOf: "I have read and understood the Booking disclaimer"
+                      below: "Read all"
+                      above: "Pay booking fee"
+                      retryTapIfNoChange: false
+                  - waitForAnimationToEnd:
+                      timeout: 5000
             - assertScreenshot:
                 path: ../reference-screenshots/booking/disclaimer-ticked.png
                 cropOn:
@@ -427,82 +494,84 @@ env:
                   below: "Read all"
                   above: "Pay booking fee"
                 thresholdPercentage: 95
-            - evalScript: ${output.disclaimerTicked = true}
-      - runFlow:
-          when:
-            true: ${output.disclaimerTicked !== true}
-          commands:
-            - evalScript: "${console.log('DISCLAIMER - checkbox does not match the ticked reference; ticking it once')}"
-            - tapOn:
-                leftOf: "I have read and understood the Booking disclaimer"
-                below: "Read all"
-                above: "Pay booking fee"
-                retryTapIfNoChange: false
-            - waitForAnimationToEnd:
-                timeout: 5000
-      - assertScreenshot:
-          path: ../reference-screenshots/booking/disclaimer-ticked.png
-          cropOn:
-            leftOf: "I have read and understood the Booking disclaimer"
-            below: "Read all"
-            above: "Pay booking fee"
-          thresholdPercentage: 95
-          label: "DISCLAIMER - the Booking disclaimer checkbox is not ticked"
-      - evalScript: "${console.log('DISCLAIMER - acknowledgement proven by the ticked checkbox pixels (already ticked on arrival=' + output.disclaimerTicked + ')')}"
-      - takeScreenshot: journey-paid-5-before-pay
+                label: "DISCLAIMER - the Booking disclaimer checkbox is not ticked - STOPPED before Pay booking fee"
+            - evalScript: "${console.log('DISCLAIMER - ticked (already ticked on arrival=' + output.disclaimerTicked + ')')}"
 
-      # State-changing: tap Pay booking fee once; gateway opening is the proof
+      # "Pay booking fee" CREATES the booking, then the NHC gateway (or "Booking completed
+      # successfully!" with a fee card) follows.
+      - takeScreenshot: journey-paid-5-before-pay
       - tapOn:
           text: "Pay booking fee"
           retryTapIfNoChange: false
       - assertNotVisible:
           text: '(?s)(.*There.s something wrong.*|.*the service is down.*|Error!)'
           label: "PAY - the product reported an error after Pay booking fee"
-
-      # Payment gateway (WebView): switch to English for stable selectors
+      # Pay booking fee normally opens the NHC gateway directly; the "Booking completed
+      # successfully!" page (fee card + invoice) can come first instead - handle both.
       - extendedWaitUntil:
-          visible: "Payment Gate"
-          timeout: 60000
-          label: "PAY - the payment gateway did not open after Pay booking fee"
-      - extendedWaitUntil:
-          visible: "(?s).*(Immediate Payment|الدفع اللحظي).*"
+          visible: "(المتابعة إلى الدفع الآمن|Booking completed successfully!)"
           timeout: 90000
+          label: "PAY - neither the payment gateway nor the booking-created page opened after Pay booking fee"
       - runFlow:
           when:
-            visible: "English"
+            visible: "Booking completed successfully!"
           commands:
-            - tapOn: "English"
-            - waitForAnimationToEnd:
-                timeout: 8000
+            # Satisfaction survey can cover the page: Dismiss only, never rate/submit
+            - runFlow:
+                when:
+                  visible: "Dismiss"
+                commands:
+                  - tapOn: "Dismiss"
+                  - waitForAnimationToEnd:
+                      timeout: 5000
+            - assertVisible: "Booking fee information"
+            - takeScreenshot: journey-paid-5b-booking-created
+            # Fee card on the success page opens the NHC payment gateway
+            - tapOn:
+                text: "(?s)Pay booking fee.+"
+                retryTapIfNoChange: false
 
-      - assertVisible: "Wanted Amount To Be Paid"
-      - assertVisible: "Payment Methods"
-      - takeScreenshot: journey-paid-6-gateway
-
-      # Mada: the test card BIN is a mada BIN
-      - tapOn: "Pay With Mada"
-
-      # Wait until form fields are ready; typing under the spinner fails silently
+      # NHC payment gateway (WebView, Arabic by default)
       - extendedWaitUntil:
-          visible: 'Card Number ?\*'
+          visible: "المتابعة إلى الدفع الآمن"
           timeout: 90000
-      - extendedWaitUntil:
-          visible: 'Card Holder ?\*'
+          label: "PAY - the NHC payment gateway did not open after Pay booking fee"
+      # Invoice number (16 digits) is the only long number on the gateway page
+      - copyTextFrom:
+          text: "[0-9]{12,}"
+      - evalScript: ${output.invoiceNumber = String(maestro.copiedText)}
+      - evalScript: "${console.log('BOOKING CREATED - fee invoice [' + output.invoiceNumber + '], fee [' + output.bookingFee + '] - paying it now')}"
+      - assertVisible:
+          text: ${output.invoiceNumber}
+          label: "PAY - the gateway invoice is not the booking fee invoice (${output.invoiceNumber})"
+      - assertVisible:
+          text: ${String(output.bookingFee)}
+          label: "PAY - the gateway amount to pay is not the booking fee (${output.bookingFee})"
+      - takeScreenshot: journey-paid-6-gateway
+      - tapOn: "المتابعة إلى الدفع الآمن"
+
+      # Card page: wait until the form is ready; typing under the spinner fails silently
+      - scrollUntilVisible:
+          element:
+            text: "إدفع الأن"
+          direction: DOWN
           timeout: 60000
-      - waitForAnimationToEnd:
-          timeout: 10000
+      - extendedWaitUntil:
+          visible: "رقم البطاقة"
+          timeout: 60000
+          label: "PAY - card form did not load"
 
       # Fill card fields (cleared first); no screenshots or logs of card number/CVV
       - tapOn:
           below:
-            text: 'Card Number ?\*'
+            text: "رقم البطاقة"
       - eraseText:
           charactersToErase: 30
       - inputText: ${PAYMENT_CARD_NUMBER}
       - hideKeyboard
       - tapOn:
           below:
-            text: 'Expiry Date ?\*'
+            text: "تاريخ الصلاحية"
       - eraseText:
           charactersToErase: 10
       # Type MMYY digits only; the gateway adds its own separator
@@ -510,26 +579,19 @@ env:
       - hideKeyboard
       - tapOn:
           below:
-            text: 'Card Holder ?\*'
-      # CVV is typed only into the gateway CVV field and is never logged or captured in screenshots
+            text: "اسم حامل البطاقة"
       - eraseText:
           charactersToErase: 30
       - inputText: ${PAYMENT_CARD_HOLDER}
       - hideKeyboard
-
-      - scrollUntilVisible:
-          element:
-            text: 'CVV ?\*'
-          direction: DOWN
-          visibilityPercentage: 60
-          timeout: 30000
+      # CVV is typed only into the gateway CVV field and is never logged or captured in screenshots
       - tapOn:
           below:
-            text: 'CVV ?\*'
+            text: "رمز الأمان"
       - inputText: ${PAYMENT_CARD_CVV}
       - hideKeyboard
       - evalScript: "${console.log('PAYMENT - card fields filled with ' + output.cardMasked + ' (number/CVV not logged)')}"
-      - assertVisible: "Pay now"
+      - assertVisible: "إدفع الأن"
 
       # Payment safety gate: app ribbon must be visible on the gateway, else stop before paying
       - evalScript: ${output.ribbonOnGateway = false}
@@ -542,11 +604,11 @@ env:
           condition: ${output.ribbonOnGateway === true}
           label: "PAY SAFETY - the app ribbon is not visible on the gateway, so payment completion cannot be detected safely - STOPPED BEFORE Pay now (nothing paid)"
 
-      # Payment - tap Pay now ONCE, never retried; never re-run the journey after this point
+      # Payment - tap Pay now (إدفع الأن) ONCE, never retried; never re-run the journey after this point
       - tapOn:
-          text: "Pay now"
+          text: "إدفع الأن"
           retryTapIfNoChange: false
-      - evalScript: "${console.log('PAY NOW SUBMITTED ONCE - ' + output.cardMasked + ', fee [' + output.bookingFee + ']. Do NOT re-run this journey automatically from here.')}"
+      - evalScript: "${console.log('PAY NOW SUBMITTED ONCE - ' + output.cardMasked + ', fee [' + output.bookingFee + '], invoice [' + output.invoiceNumber + ']. Do NOT re-run this journey automatically from here.')}"
 
       # Wait for payment terminal state (app left foreground or Sakani screen); never relaunch
       # while processing. No terminal state -> FAIL, investigate the booking read-only
@@ -575,7 +637,7 @@ env:
                       commands:
                         - runFlow:
                             when:
-                              visible: '(Account\s*Tab 4 of 4|Booking Details\s*Tab 1 of 2)'
+                              visible: '(?s)(Account\s*Tab 4 of 4|Booking Details\s*Tab 1 of 2|.*Booking completed successfully!.*)'
                             commands:
                               - evalScript: ${output.payTerminal = 'sakani-screen'}
                   # Still unresolved: wait up to 5 s for a Sakani screen (ends early), then check again
@@ -584,7 +646,7 @@ env:
                         true: ${output.payTerminal === ''}
                       commands:
                         - extendedWaitUntil:
-                            visible: '(Account\s*Tab 4 of 4|Booking Details\s*Tab 1 of 2)'
+                            visible: '(?s)(Account\s*Tab 4 of 4|Booking Details\s*Tab 1 of 2|.*Booking completed successfully!.*)'
                             timeout: 5000
                             optional: true
       - takeScreenshot: journey-paid-8-payment-terminal

@@ -103,14 +103,15 @@ name: Clear first-run and promo overlays
                   - waitForAnimationToEnd:
                       timeout: 3000
 
-            # "Number and Email Already Linked" screen - Workaround: tap its unlabeled back arrow.
+            # "Number and Email Already Linked" screen - leave it with the Android Back button
+            # (the old fixed tap on its back arrow at 7%,9% missed on other screen sizes).
+            # If the keyboard is open the first Back only closes it; the loop's next pass backs again.
             # Safety: never tap "Update information" (writes to account).
             - runFlow:
                 when:
                   visible: "Number and Email Already Linked"
                 commands:
-                  - tapOn:
-                      point: "7%,9%"
+                  - back
                   - evalScript: ${output.handled = true}
                   - waitForAnimationToEnd:
                       timeout: 4000

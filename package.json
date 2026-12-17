@@ -11,6 +11,8 @@
     "test:e2e": "node report-dashboard/run-and-report.js --scope e2e --include-e2e --yes-i-understand-this-changes-business-data",
     "e2e:full-journey": "node report-dashboard/run-and-report.js --include-e2e --yes-i-understand-this-changes-business-data --flows full-journey",
     "e2e:full-journey-paid": "node report-dashboard/run-and-report.js --include-e2e --yes-i-understand-this-changes-business-data --flows full-journey-paid",
+    "e2e:booking-v1-paid": "node report-dashboard/run-and-report.js --include-e2e --yes-i-understand-this-changes-business-data --flows booking-v1-paid",
+    "e2e:booking-v2-paid": "node report-dashboard/run-and-report.js --include-e2e --yes-i-understand-this-changes-business-data --flows booking-v2-paid",
     "e2e:check-eligibility": "node report-dashboard/run-and-report.js --include-e2e --yes-i-understand-this-changes-business-data --flows \"check-eligibility\"",
     "e2e:appeal-request": "node report-dashboard/run-and-report.js --include-e2e --yes-i-understand-this-changes-business-data --flows appeal-request",
     "e2e:extend-pq-v1": "node report-dashboard/run-and-report.js --include-e2e --yes-i-understand-this-changes-business-data --flows extend-pq-v1",
