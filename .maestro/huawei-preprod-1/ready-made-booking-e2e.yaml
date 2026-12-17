@@ -1,0 +1,109 @@
+# Ready-made booking end to end: login, find the project, reserve the first apartment, confirm the reservation.
+# DESTRUCTIVE: creates a real reservation for NATIONAL_ID.
+appId: fi.iwa.sakani
+name: Ready-made booking end to end
+tags:
+  - e2e
+  - release-readiness
+env:
+  NATIONAL_ID: '${typeof NATIONAL_ID === "undefined" ? "1119800015" : String(NATIONAL_ID)}'
+  SEARCH_TEXT: '${typeof SEARCH_TEXT === "undefined" ? "V4 - MAP - Readymade MOH land" : String(SEARCH_TEXT)}'
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    file: login.yaml
+    env:
+      NATIONAL_ID: ${NATIONAL_ID}
+
+# Search for the project
+- runFlow:
+    file: ../subflows/clear-overlays.yaml
+    env:
+      ANCHOR: 'Home\s*Tab 1 of 4'
+- tapOn: 'Home\s*Tab 1 of 4'
+- tapOn: "Looking for a property, service, or support?"
+- extendedWaitUntil:
+    visible: "Cancel"
+    timeout: 15000
+# The search sheet has its own field: focus it before typing
+- tapOn: "Looking for a property.*"
+- waitForAnimationToEnd:
+    timeout: 2000
+- inputText: ${SEARCH_TEXT}
+
+# Open the result (below the "Property" heading, so the search field is not matched)
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*V4 - MAP - Readymade MOH land.*"
+      below: "Property"
+    timeout: 30000
+- tapOn:
+    text: "(?s).*V4 - MAP - Readymade MOH land.*"
+    below: "Property"
+
+# Unit list (the "Start comparing properties" coach mark is closed first)
+- runFlow:
+    file: ../subflows/clear-overlays.yaml
+    env:
+      ANCHOR: "(?s)(View units|.*available units.*)"
+- runFlow:
+    when:
+      visible: "View units"
+    commands:
+      - tapOn: "View units"
+
+# Reserve the first available apartment
+- tapOn: "(?s)Apartment.*For all.*"
+# Unit details open slowly; accept either the unit page or the booking summary (already past it)
+- extendedWaitUntil:
+    visible: "(?s).*(Reserve unit|I have read and understood the Terms and Conditions).*"
+    timeout: 90000
+    label: "RESERVATION - neither the unit page (Reserve unit) nor the booking summary opened after tapping the apartment"
+- runFlow:
+    when:
+      visible: "Reserve unit"
+    commands:
+      - tapOn: "Reserve unit"
+
+# Booking summary: tick Terms and Conditions, then confirm
+- extendedWaitUntil:
+    visible: "I have read and understood the Terms and Conditions"
+    timeout: 60000
+- tapOn:
+    point: 7%,87%
+    retryTapIfNoChange: false
+- waitForAnimationToEnd:
+    timeout: 2000
+- extendedWaitUntil:
+    visible:
+      text: "Confirm reservation"
+      enabled: true
+    timeout: 15000
+    label: "RESERVATION - Confirm reservation stayed disabled: the Terms checkbox is not ticked"
+- tapOn:
+    text: "Confirm reservation"
+    retryTapIfNoChange: false
+- takeScreenshot: ready-made-after-confirm
+
+# Success screen (the app can take a while to answer)
+- extendedWaitUntil:
+    visible: "Success"
+    timeout: 90000
+    label: "RESERVATION - no Success screen after Confirm reservation (error or still loading), the booking was not completed"
+- assertVisible: "Your booking has been successfully completed. You may review your booking details or explore available financing options using the options below."
+- assertVisible: "View booking"
+- takeScreenshot: ready-made-success
+- tapOn: "View booking"
+
+# Booking appears under Active
+- extendedWaitUntil:
+    visible: 'Active\s*Tab 2 of 4'
+    timeout: 45000
+- tapOn: 'Active\s*Tab 2 of 4'
+# Unit code and booking date change on every run, so only their format is checked
+- extendedWaitUntil:
+    visible: '(?s)V4 - MAP - Readymade MOH land\s*Active\s*Unit Type\s*Apartment\s*Unit code\s*[0-9A-Za-z-]+\s*Booking date\s*[0-9]{2}/[0-9]{2}/[0-9]{4}.*'
+    timeout: 45000
+    label: "BOOKING - the new booking is not listed as Active for V4 - MAP - Readymade MOH land"
+- takeScreenshot: ready-made-active-booking

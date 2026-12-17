@@ -6,3 +6,5 @@ report-dashboard/dashboard.html
 .maestro/screenshots/
 .env/
 .claude*/
+report-dashboard/saved-passes/
+report-dashboard/report-input/

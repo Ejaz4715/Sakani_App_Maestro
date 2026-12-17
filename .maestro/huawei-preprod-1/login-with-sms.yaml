@@ -1,0 +1,83 @@
+# Login with a phone number (or email) + OTP, then land on a signed-in Home.
+# Requires: LOGIN_IDENTIFIER and LOGIN_OTP (test data, defaults below).
+appId: fi.iwa.sakani
+name: Login with phone number and OTP
+tags:
+  - health-check
+env:
+  LOGIN_OTP: '${typeof LOGIN_OTP === "undefined" ? "1234" : String(LOGIN_OTP)}'
+  LOGIN_IDENTIFIER: '${typeof LOGIN_IDENTIFIER === "undefined" ? "541765942" : String(LOGIN_IDENTIFIER)}'
+---
+- launchApp:
+    clearState: true
+
+# First-run overlays until the guest Welcome screen is up
+- runFlow:
+    file: ../subflows/clear-overlays.yaml
+    env:
+      ANCHOR: "(?s).*Login / Sign up.*"
+- tapOn: "(?s).*Login / Sign up.*"
+
+# Phone number
+- extendedWaitUntil:
+    visible: "Enter your ID, phone number,? or email"
+    timeout: 45000
+- tapOn: "Enter your ID, phone number,? or email"
+- inputText: ${LOGIN_IDENTIFIER}
+- waitForAnimationToEnd:
+    timeout: 2000
+# Retry: on a slow emulator typed digits get lost - erase and type again until the full number shows
+- repeat:
+    times: 3
+    while:
+      notVisible: ${LOGIN_IDENTIFIER}
+    commands:
+      - eraseText: 30
+      - inputText: ${LOGIN_IDENTIFIER}
+      - waitForAnimationToEnd:
+          timeout: 2000
+- assertVisible: ${LOGIN_IDENTIFIER}
+- tapOn: "Continue"
+
+# OTP screen: the four boxes show "X" as placeholder
+- extendedWaitUntil:
+    visible: "OTP Expires in:"
+    timeout: 45000
+    label: "LOGIN - no OTP screen after Continue"
+- assertVisible:
+    text: "(?s).*one-time code.*"
+    label: "LOGIN - the one-time code message is not shown"
+# Retry: the first tap can land before the field has focus and the digits are lost
+- repeat:
+    times: 3
+    while:
+      visible: "OTP Expires in:"
+    commands:
+      - tapOn:
+          text: "X"
+          index: 0
+      - waitForAnimationToEnd:
+          timeout: 2000
+      - inputText: ${LOGIN_OTP}
+      - waitForAnimationToEnd:
+          timeout: 6000
+
+# Biometrics offer ("Maybe Later") is cleared here, then the welcome screen (new account) or Home is up
+- runFlow:
+    file: ../subflows/clear-overlays.yaml
+    env:
+      ANCHOR: "(?s)(Welcome! Your account is all set\\.|.*Hello,.*)"
+
+# New account only
+- runFlow:
+    when:
+      visible: "Welcome! Your account is all set."
+    commands:
+      - assertVisible: "Welcome! Your account is all set."
+      - tapOn: "Continue"
+
+# Remaining overlays, then the signed-in Home
+- runFlow:
+    file: ../subflows/clear-overlays.yaml
+    env:
+      ANCHOR: "(?s).*Hello,.*"

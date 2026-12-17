@@ -1,0 +1,65 @@
+﻿# Explore map view: open the app, switch to Map view and check the map filters are shown.
+appId: fi.iwa.sakani
+name: Explore map view and filters
+tags:
+  - health-check
+---
+- launchApp:
+    clearState: true
+
+# First-run overlays until the Explore tab is reachable
+- runFlow:
+    file: ../../subflows/clear-overlays.yaml
+    env:
+      ANCHOR: 'Explore\s*Tab 2 of 4'
+- tapOn: 'Explore\s*Tab 2 of 4'
+
+# Map view
+- extendedWaitUntil:
+    visible: "Map view"
+    timeout: 60000
+- tapOn: "Map view"
+
+# First run shows the "Select category" sheet: accept the defaults, then open the map again
+- extendedWaitUntil:
+    visible: "Start searching"
+    timeout: 30000
+- tapOn: "Start searching"
+- extendedWaitUntil:
+    visible: "Map view"
+    timeout: 60000
+- tapOn: "Map view"
+- extendedWaitUntil:
+    visible: "List view"
+    timeout: 60000
+
+# Map filters
+- extendedWaitUntil:
+    visible: "Offplan"
+    timeout: 60000
+- assertVisible: "Sort by"
+- assertVisible: "Property type"
+
+# Sort by
+- tapOn: "Sort by"
+- extendedWaitUntil:
+    visible: "Sort by"
+    timeout: 15000
+- tapOn: "Scrim"
+
+# Property type = Apartment
+- tapOn: "Property type"
+- extendedWaitUntil:
+    visible: "Property type"
+    timeout: 15000
+- tapOn: "Apartment"
+- tapOn: "Apply"
+
+# Apartment filter keeps these two projects
+- extendedWaitUntil:
+    visible: "(?s)مشروع اختبار أتمتة.*25 units.*100,000.*"
+    timeout: 60000
+- assertVisible: "(?s)media name dec30.*2 units.*210,000.*"
+- tapOn:
+    point: 83%,84%
+    retryTapIfNoChange: false

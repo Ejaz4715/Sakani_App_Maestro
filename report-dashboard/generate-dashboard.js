@@ -33,6 +33,7 @@ const config = {
   product: 'Sakani',
   environment: 'Pre-Prod',
   ...(fs.existsSync(CONFIG) ? JSON.parse(fs.readFileSync(CONFIG, 'utf8')) : {}),
+  ...(process.env.DASHBOARD_ENVIRONMENT ? { environment: process.env.DASHBOARD_ENVIRONMENT } : {}),
 };
 const reportGeneratedAt = new Date().toLocaleString();
 

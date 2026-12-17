@@ -47,6 +47,29 @@ const E2E_DIR = path.join(ROOT, '.maestro', 'e2e');
 const SERVICES_DIR = path.join(ROOT, '.maestro', 'services');
 const REBRANDING_DIR = path.join(ROOT, '.maestro', 'rebranding', 'unit-test');
 const UNIT_TEST_DIR = path.join(ROOT, '.maestro', 'unit-test');
+// huawei-preprod-1 suite (opt-in only: --scope huawei; never part of "all" or the default run).
+// HELPERS are called by other flows and are not tests. WRITERS change real data (bookings, payments,
+// new accounts, greetings) and need --yes-i-understand-this-changes-business-data, like writes-data.
+const HUAWEI_DIR = path.join(ROOT, '.maestro', 'huawei-preprod-1');
+const HUAWEI_HELPERS = ['eligibility-check', 'eligibility-fill-deeds', 'register-adult-new-user'];
+const HUAWEI_WRITERS = [
+  'ready-made-booking-e2e',
+  'full-journey',
+  'full-journey-paid',
+  'housing-support-eligibility-test',
+  'neighborhood-greetings-send-greeting',
+];
+const inHuawei = (f) => path.relative(HUAWEI_DIR, f).split(path.sep)[0] !== '..';
+// A huawei flow that passed is kept in saved-passes/<flow>/ (see save-passes.js) and is NOT run again
+// unless --rerun is given.
+const SAVED = path.join(__dirname, 'saved-passes');
+const hasSavedPass = (f) => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(SAVED, path.basename(f, '.yaml'), 'result.json'), 'utf8')).status === 'PASS';
+  } catch {
+    return false;
+  }
+};
 
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes(f);
@@ -100,9 +123,9 @@ if (unknownServices.length) {
 const SCOPE_NAMES = ['services', 'e2e', 'rebranding', 'unit-test'];
 let scopes = list('--scope');
 if (scopes.includes('all')) scopes = [...SCOPE_NAMES];
-const badScopes = scopes.filter((x) => !SCOPE_NAMES.includes(x));
+const badScopes = scopes.filter((x) => ![...SCOPE_NAMES, 'huawei'].includes(x));
 if (badScopes.length) {
-  console.error(`Unknown scope(s): ${badScopes.join(', ')} (use ${SCOPE_NAMES.join(', ')} or all)`);
+  console.error(`Unknown scope(s): ${badScopes.join(', ')} (use ${SCOPE_NAMES.join(', ')}, huawei or all)`);
   process.exit(2);
 }
 const defaultRun = !scopes.length && !wantedServices.length && !valueOf('--flows');
@@ -122,6 +145,7 @@ let flows = [
   ...(scopes.includes('e2e') ? yamlsRecursivelyIn(E2E_DIR) : []),
   ...(scopes.includes('rebranding') ? yamlsRecursivelyIn(REBRANDING_DIR) : []),
   ...(scopes.includes('unit-test') ? yamlsRecursivelyIn(UNIT_TEST_DIR).filter((f) => path.basename(f) !== 'home.yaml') : []),
+  ...(scopes.includes('huawei') ? yamlsRecursivelyIn(HUAWEI_DIR).filter((f) => !HUAWEI_HELPERS.includes(path.basename(f, '.yaml'))) : []),
 ];
 
 // Each flow's evidence folder is named after its file, so two flows with one name would overwrite
@@ -152,7 +176,8 @@ if (only) {
   flows = matched;
 }
 
-const writers = flows.filter((f) => readFlowTags(f).includes('writes-data'));
+const writers = flows.filter((f) =>
+  readFlowTags(f).includes('writes-data') || (inHuawei(f) && HUAWEI_WRITERS.includes(path.basename(f, '.yaml'))));
 if (writers.length && !confirmedWrites) {
   if (only) {
     console.error(`Refusing to run ${writers.map((f) => path.basename(f, '.yaml')).join(', ')}: tagged writes-data (real backend writes).`);
@@ -160,6 +185,20 @@ if (writers.length && !confirmedWrites) {
     process.exit(2);
   }
   flows = flows.filter((f) => !writers.includes(f));
+}
+
+if (scopes.includes('huawei') && !has('--rerun')) {
+  const already = flows.filter((f) => inHuawei(f) && hasSavedPass(f));
+  if (already.length) {
+    console.log(`Skipping ${already.length} huawei flow(s) that already have a saved PASS (use --rerun to run them again):`);
+    for (const f of already) console.log('  ' + path.basename(f, '.yaml'));
+    console.log('');
+    flows = flows.filter((f) => !already.includes(f));
+    if (!flows.length) {
+      console.log('Nothing left to run - every selected flow already passed.');
+      process.exit(0);
+    }
+  }
 }
 
 if (!flows.length) {
@@ -234,6 +273,7 @@ function suiteOf(flowPath) {
   if (r[0] === 'services') return `services/${r[1]}`;
   if (r[0] === 'rebranding') return `rebranding/${r[1]}`;
   if (r[0] === 'unit-test') return `unit-test/${r[1]}`;
+  if (r[0] === 'huawei-preprod-1') return 'huawei preprod';
   return 'e2e';
 }
 
@@ -319,6 +359,12 @@ for (const flowPath of flows) {
   };
   fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify(record, null, 2));
   results.push(record);
+  // Keep a huawei PASS immediately, so it survives an interrupted run and the next run's wipe of OUT.
+  if (record.status === 'PASS' && inHuawei(flowPath)) {
+    fs.rmSync(path.join(SAVED, name), { recursive: true, force: true });
+    fs.mkdirSync(SAVED, { recursive: true });
+    fs.cpSync(dir, path.join(SAVED, name), { recursive: true });
+  }
 
   const secs = `${Math.round(durationMs / 1000)}s`;
   console.log(`${record.status} (exit ${record.exitCode}, ${secs}${record.npsAppearances ? `, NPS x${record.npsAppearances}` : ''})`);

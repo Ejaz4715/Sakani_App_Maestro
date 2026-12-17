@@ -14,8 +14,20 @@ name: Clear first-run and promo overlays
       # Single gate check; keep this list in step with the handlers below
       - runFlow:
           when:
-            visible: "(?s)(?:Don.t allow|Skip|Dismiss|Ok|Marketplace Day|Start comparing properties|Go to the weekly (offer|deal)|Update email|Number and Email Already Linked|.*(?:would you recommend benefiting from Sakani|likely are you to recommend Sakani App).*|Thank you for your feedback|Maybe Later|Reject cookies)"
+            visible: "(?s)(?:.*isn.t responding.*|Don.t allow|Skip|Dismiss|Ok|Marketplace Day|Start comparing properties|Go to the weekly (offer|deal)|Update email|Number and Email Already Linked|.*(?:would you recommend benefiting from Sakani|likely are you to recommend Sakani App).*|Thank you for your feedback|Maybe Later|Reject cookies)"
           commands:
+            # Android "isn't responding" dialog (slow emulator) - keep waiting, never Close app
+            - runFlow:
+                when:
+                  visible: ".*isn.t responding.*"
+                commands:
+                  - tapOn:
+                      text: "Wait"
+                      optional: true
+                  - evalScript: ${output.handled = true}
+                  - waitForAnimationToEnd:
+                      timeout: 3000
+
             # Android notification permission dialog - declined (no device permission change)
             - runFlow:
                 when:
@@ -58,7 +70,10 @@ name: Clear first-run and promo overlays
                         # Double-quoted: message contains ": "
                         - evalScript: "${console.log('CLEAR-OVERLAYS OK-HANDLER: dismissing the ERROR dialog (there is something wrong / please try again later). If this line sits after a reservation, payment or signature step, the business outcome MUST be re-read from the product records before the run is called green.')}"
                   - evalScript: "${console.log('CLEAR-OVERLAYS OK-HANDLER: tapping Ok')}"
-                  - tapOn: "Ok"
+                  # optional: the dialog can close by itself between the check and the tap
+                  - tapOn:
+                      text: "Ok"
+                      optional: true
                   - evalScript: ${output.handled = true}
                   - waitForAnimationToEnd:
                       timeout: 3000

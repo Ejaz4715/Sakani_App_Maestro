@@ -1,0 +1,68 @@
+﻿# View projects on the map: open Explore > Map view, search "Riyadh", pick it and check the project results.
+# Read-only: no booking or account change. Needs no login.
+appId: fi.iwa.sakani
+name: View projects on map
+tags:
+  - health-check
+env:
+  CITY: '${typeof CITY === "undefined" ? "Riyadh" : String(CITY)}'
+---
+- launchApp:
+    clearState: true
+
+# First-run overlays until the Explore tab is reachable
+- runFlow:
+    file: ../../subflows/clear-overlays.yaml
+    env:
+      ANCHOR: 'Explore\s*Tab 2 of 4'
+- tapOn: 'Explore\s*Tab 2 of 4'
+
+# Map view
+- extendedWaitUntil:
+    visible: "Map view"
+    timeout: 60000
+- tapOn: "Map view"
+
+# First run shows the "Select category" sheet (Buy / Offplan): accept the defaults
+- extendedWaitUntil:
+    visible: "Start searching"
+    timeout: 30000
+- tapOn: "Start searching"
+
+# The sheet only applies the filters and returns to the list: open the map again
+- extendedWaitUntil:
+    visible: "Map view"
+    timeout: 60000
+- tapOn: "Map view"
+
+# Map is open: the round magnifier button (bottom right) opens the search sheet
+- extendedWaitUntil:
+    visible: "List view"
+    timeout: 60000
+- tapOn:
+    point: 91%,80%
+    retryTapIfNoChange: false
+
+# Search for the city: the search sheet has its own field, focus it before typing
+- extendedWaitUntil:
+    visible: "Enter Region, City, Neighborhood, Street, Project, Developer, Building Number, Block Number"
+    timeout: 60000
+- tapOn: "Enter Region, City, Neighborhood, Street, Project, Developer, Building Number, Block Number"
+- waitForAnimationToEnd:
+    timeout: 2000
+- inputText: ${CITY}
+
+# Pick the city suggestion ("Riyadh" over "Saudi Arabia"), not the typed text in the field
+- extendedWaitUntil:
+    visible: "(?s)${CITY}\\s*Saudi Arabia.*"
+    timeout: 30000
+- tapOn: "(?s)${CITY}\\s*Saudi Arabia.*"
+- waitForAnimationToEnd:
+    timeout: 5000
+
+# Project results on the map (test data: unit counts and prices may change)
+- extendedWaitUntil:
+    visible: "(?s)media name dec30.*2 units.*210,000.*"
+    timeout: 60000
+- assertVisible: "(?s)مشروع اختبار أتمتة.*25 units.*100,000.*"
+- assertVisible: "(?s)test creat 1.*66 units.*100,000.*"
